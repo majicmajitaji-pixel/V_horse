@@ -3,6 +3,8 @@ import {
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
   AVATAR_VARIANT_SPRITES,
+  EPISODE_INTRO_DURATION_MS,
+  OVERLAY_FRAMES,
   type AspectRatio,
   type AvatarSpriteKey,
   type AvatarVariant,
@@ -11,6 +13,8 @@ import {
   type ExpressionMode,
   type FlipCard,
   type PredictionData,
+  type TitleFontStyle,
+  type TitleTelopSettings,
 } from '../types';
 import { pickPreferredVideoMime } from '../utils/videoExporter';
 
@@ -28,6 +32,8 @@ export interface StageRecorderState {
   prediction: PredictionData;
   flipVisible: boolean;
   activeFlip: FlipCard | null;
+  titleTelops: TitleTelopSettings;
+  episodeIntroStartedAt: number | null;
 }
 
 export interface RecordedClipPayload {
@@ -90,6 +96,77 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return lines;
 }
 
+function getMagicalFontFamily(style: TitleFontStyle): string {
+  return style === 'mincho'
+    ? '"Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif'
+    : '"M PLUS Rounded 1c", "Noto Sans JP", sans-serif';
+}
+
+function drawDoubleOutlineText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  fontSize: number,
+  fontStyle: TitleFontStyle,
+) {
+  const family = getMagicalFontFamily(fontStyle);
+  ctx.font = `800 ${fontSize}px ${family}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+
+  // 1. Outer soft pink contour + subtle drop shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(155, 22, 74, 0.28)';
+  ctx.shadowBlur = Math.max(3, fontSize * 0.16);
+  ctx.shadowOffsetY = Math.max(1.5, fontSize * 0.06);
+  ctx.strokeStyle = '#f48fb1';
+  ctx.lineWidth = Math.max(4, fontSize * 0.22);
+  ctx.strokeText(text, x, y, maxWidth);
+  ctx.restore();
+
+  // 2. Crisp pure-white inner outline (袋文字)
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(2.5, fontSize * 0.13);
+  ctx.strokeText(text, x, y, maxWidth);
+
+  // 3. Rich magical rose-magenta fill
+  ctx.fillStyle = '#b81d5c';
+  ctx.fillText(text, x, y, maxWidth);
+}
+
+function drawSparkleStar(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  alpha: number,
+) {
+  if (alpha <= 0.01 || radius <= 0.5) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = radius * 0.9;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const r = i % 2 === 0 ? radius : radius * 0.28;
+    const angle = (i * Math.PI) / 4;
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 export function useStageRecorder(
   state: StageRecorderState,
   micStream: MediaStream | null,
@@ -131,6 +208,10 @@ export function useStageRecorder(
     upper: {},
     closeup: {},
   });
+  const overlayFramesRef = useRef<{
+    channel: HTMLImageElement | null;
+    episode: HTMLImageElement | null;
+  }>({ channel: null, episode: null });
   const customBgImgRef = useRef<HTMLImageElement | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -140,7 +221,7 @@ export function useStageRecorder(
   const prevTalkingRef = useRef(false);
   const bounceStartRef = useRef(0);
 
-  // Preload all 18 avatar sprites (full / upper / closeup x 6 expressions) for instant canvas compositing
+  // Preload all 18 avatar sprites + 2 magical overlay frames for instant canvas compositing
   useEffect(() => {
     AVATAR_VARIANTS.forEach((variant) => {
       AVATAR_SPRITE_KEYS.forEach((key) => {
@@ -150,6 +231,16 @@ export function useStageRecorder(
         spritesMapRef.current[variant][key] = img;
       });
     });
+
+    const chImg = new Image();
+    chImg.crossOrigin = 'anonymous';
+    chImg.src = OVERLAY_FRAMES.channel;
+    overlayFramesRef.current.channel = chImg;
+
+    const epImg = new Image();
+    epImg.crossOrigin = 'anonymous';
+    epImg.src = OVERLAY_FRAMES.episode;
+    overlayFramesRef.current.episode = epImg;
   }, []);
 
   // Load custom background image when changed
@@ -494,6 +585,196 @@ export function useStageRecorder(
 
           lines.forEach((line, idx) => {
             ctx.fillText(line, boardX + boardW / 2, startY + idx * lineH, boardW - 64);
+          });
+          ctx.restore();
+        }
+
+        // 5. Magical Girl Channel Title Overlay
+        const chCfg = cur.titleTelops.channel;
+        if (chCfg.visible) {
+          const isLandscape = W > H;
+          const chImg = overlayFramesRef.current.channel;
+          const aspect =
+            chImg && chImg.complete && chImg.naturalWidth > 0
+              ? chImg.naturalWidth / chImg.naturalHeight
+              : 2.37;
+          const baseW = (isLandscape ? W * 0.34 : W * 0.62) * (chCfg.size / 100);
+          const frameW = Math.min(W * 0.94, baseW);
+          const frameH = frameW / aspect;
+          const padX = isLandscape ? 24 : 18;
+          const padTop = isLandscape ? 22 : 34;
+          const padBottom = isLandscape ? 22 : 36;
+
+          let fx = padX;
+          let fy = padTop;
+          if (chCfg.position === 'top-right') {
+            fx = W - frameW - padX;
+            fy = padTop;
+          } else if (chCfg.position === 'bottom-left') {
+            fx = padX;
+            fy = H - frameH - padBottom;
+          }
+
+          ctx.save();
+          if (chImg && chImg.complete && chImg.naturalWidth > 0) {
+            ctx.drawImage(chImg, fx, fy, frameW, frameH);
+          }
+          const chText = chCfg.text.trim() || 'V-Horse チャンネル';
+          const textSlotX = fx + frameW * 0.17;
+          const textSlotW = frameW * 0.7;
+          const textCenterX = textSlotX + textSlotW / 2;
+          const textCenterY = fy + frameH * 0.505;
+          const baseFontSize = Math.max(
+            18,
+            Math.round(frameH * (chText.length > 14 ? 0.19 : 0.24)),
+          );
+          drawDoubleOutlineText(
+            ctx,
+            chText,
+            textCenterX,
+            textCenterY,
+            textSlotW,
+            baseFontSize,
+            chCfg.fontStyle,
+          );
+          ctx.restore();
+        }
+
+        // 6. Magical Girl Anime Episode Title Overlay (Always-on and/or OP 3s Intro Animation)
+        const epCfg = cur.titleTelops.episode;
+        const introElapsedMs =
+          cur.episodeIntroStartedAt !== null ? now - cur.episodeIntroStartedAt : -1;
+        const isIntroActive =
+          introElapsedMs >= 0 && introElapsedMs < EPISODE_INTRO_DURATION_MS;
+
+        if (epCfg.visible || isIntroActive) {
+          const isLandscape = W > H;
+          const epImg = overlayFramesRef.current.episode;
+          const aspect =
+            epImg && epImg.complete && epImg.naturalWidth > 0
+              ? epImg.naturalWidth / epImg.naturalHeight
+              : 2.44;
+          const frameW = isLandscape ? W * 0.66 : W * 0.94;
+          const frameH = frameW / aspect;
+          const fx = (W - frameW) / 2;
+          let fy = (H - frameH) / 2;
+          if (epCfg.position === 'top') {
+            fy = isLandscape ? 26 : 56;
+          } else if (epCfg.position === 'bottom') {
+            fy = H - frameH - (isLandscape ? 30 : 62);
+          }
+
+          let alpha = 1;
+          let animScale = 1;
+          if (isIntroActive) {
+            const p = introElapsedMs / EPISODE_INTRO_DURATION_MS; // 0..1 over 4000ms
+            if (p < 0.12) {
+              const u = p / 0.12;
+              alpha = u;
+              animScale = 0.8 + 0.23 * (1 - (1 - u) * (1 - u));
+            } else if (p < 0.17) {
+              const u = (p - 0.12) / 0.05;
+              alpha = 1;
+              animScale = 1.03 - 0.03 * u;
+            } else if (p > 0.86 && !epCfg.visible) {
+              const u = (p - 0.86) / 0.14;
+              alpha = Math.max(0, 1 - u);
+              animScale = 1 + 0.04 * u;
+            }
+          }
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const cx = fx + frameW / 2;
+          const cy = fy + frameH / 2;
+          ctx.translate(cx, cy);
+          ctx.scale(animScale, animScale);
+          ctx.translate(-cx, -cy);
+
+          if (epImg && epImg.complete && epImg.naturalWidth > 0) {
+            ctx.drawImage(epImg, fx, fy, frameW, frameH);
+          }
+
+          // Animated golden/pink sparkle stars during OP intro playback
+          if (isIntroActive) {
+            const spPhase = introElapsedMs / 1000;
+            const sparkleOffsets = [
+              { dx: 0.08, dy: 0.18, r: 16, c: '#ffe37d', ph: 0 },
+              { dx: 0.92, dy: 0.2, r: 15, c: '#ff9ec2', ph: 1.1 },
+              { dx: 0.22, dy: 0.06, r: 13, c: '#ffffff', ph: 2.0 },
+              { dx: 0.78, dy: 0.07, r: 14, c: '#ffe37d', ph: 0.6 },
+              { dx: 0.12, dy: 0.84, r: 13, c: '#ff9ec2', ph: 1.7 },
+              { dx: 0.88, dy: 0.83, r: 15, c: '#ffe37d', ph: 2.6 },
+            ];
+            sparkleOffsets.forEach((sp) => {
+              const pulse = 0.45 + 0.55 * Math.sin(spPhase * 6.5 + sp.ph);
+              drawSparkleStar(
+                ctx,
+                fx + frameW * sp.dx,
+                fy + frameH * sp.dy,
+                sp.r * (0.7 + 0.35 * pulse),
+                sp.c,
+                pulse,
+              );
+            });
+          }
+
+          // Top gemstone episode label pill
+          const epLabel = epCfg.episodeLabel.trim();
+          if (epLabel) {
+            const labelFontSize = Math.max(16, Math.round(frameH * 0.085));
+            ctx.font = `800 ${labelFontSize}px ${getMagicalFontFamily(epCfg.fontStyle)}`;
+            const measuredW = ctx.measureText(epLabel).width;
+            const pillW = Math.min(frameW * 0.48, Math.max(frameW * 0.18, measuredW + 40));
+            const pillH = Math.round(labelFontSize * 1.65);
+            const pillX = cx - pillW / 2;
+            const pillY = fy + frameH * 0.055;
+
+            const pillGrad = ctx.createLinearGradient(pillX, pillY, pillX, pillY + pillH);
+            pillGrad.addColorStop(0, '#ff739e');
+            pillGrad.addColorStop(1, '#e8437f');
+            drawRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+            ctx.fillStyle = pillGrad;
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#f8d76c';
+            ctx.stroke();
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#b91c5c';
+            ctx.lineWidth = 4;
+            ctx.strokeText(epLabel, cx, pillY + pillH / 2 + 1, pillW - 18);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(epLabel, cx, pillY + pillH / 2 + 1, pillW - 18);
+          }
+
+          // Multi-line main episode title inside the bright inner plate
+          const epMain = epCfg.mainTitle.trim() || '今日の競馬予想！';
+          const slotW = frameW * 0.58;
+          const baseMainFont = Math.max(
+            20,
+            Math.round(frameH * (epMain.length > 22 ? 0.115 : 0.145)),
+          );
+          ctx.font = `800 ${baseMainFont}px ${getMagicalFontFamily(epCfg.fontStyle)}`;
+          const epLines = wrapLines(ctx, epMain, slotW).slice(0, 3);
+          const lineH = Math.round(baseMainFont * 1.32);
+          const totalH = epLines.length * lineH;
+          const plateTop = fy + frameH * 0.28;
+          const plateH = frameH * 0.47;
+          const startY = plateTop + (plateH - totalH) / 2 + lineH / 2;
+
+          epLines.forEach((line, idx) => {
+            drawDoubleOutlineText(
+              ctx,
+              line,
+              cx,
+              startY + idx * lineH,
+              slotW,
+              baseMainFont,
+              epCfg.fontStyle,
+            );
           });
           ctx.restore();
         }

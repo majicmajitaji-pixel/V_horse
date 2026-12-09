@@ -18,12 +18,15 @@ import {
 import { exportMergedTimelineVideo } from './utils/videoExporter';
 import {
   CAMERA_PRESETS,
+  EPISODE_INTRO_DURATION_MS,
   type AspectRatio,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
   type CameraPreset,
+  type ChannelTitleSettings,
   type CustomImageFit,
+  type EpisodeTitleSettings,
   type ExpressionMode,
   type FlipCard,
   type FullscreenMode,
@@ -31,7 +34,48 @@ import {
   type PredictionData,
   type StudioMode,
   type TimelineClip,
+  type TitleTelopSettings,
 } from './types';
+
+const TITLE_TELOPS_STORAGE_KEY = 'vhorse_title_telops_v1';
+
+const DEFAULT_TITLE_TELOPS: TitleTelopSettings = {
+  channel: {
+    visible: false,
+    text: 'V-Horse 競馬予想チャンネル',
+    position: 'top-left',
+    size: 100,
+    fontStyle: 'rounded',
+  },
+  episode: {
+    visible: false,
+    episodeLabel: '第1話',
+    mainTitle: '波乱の日本ダービー！\n本命はキミに決めた！',
+    position: 'center',
+    fontStyle: 'rounded',
+  },
+};
+
+function loadInitialTitleTelops(): TitleTelopSettings {
+  if (typeof window === 'undefined') return DEFAULT_TITLE_TELOPS;
+  try {
+    const raw = window.localStorage.getItem(TITLE_TELOPS_STORAGE_KEY);
+    if (!raw) return DEFAULT_TITLE_TELOPS;
+    const parsed = JSON.parse(raw) as Partial<TitleTelopSettings>;
+    return {
+      channel: {
+        ...DEFAULT_TITLE_TELOPS.channel,
+        ...(parsed.channel ?? {}),
+      },
+      episode: {
+        ...DEFAULT_TITLE_TELOPS.episode,
+        ...(parsed.episode ?? {}),
+      },
+    };
+  } catch {
+    return DEFAULT_TITLE_TELOPS;
+  }
+}
 
 const INITIAL_FLIPS: FlipCard[] = [
   {
@@ -114,6 +158,13 @@ export default function App() {
   const [flipAnimKey, setFlipAnimKey] = useState<number>(0);
   const [flipAnimDir, setFlipAnimDir] = useState<FlipAnimDir>('enter');
   const nextFlipIdRef = useRef<number>(4);
+
+  // Magical Girl Title Telops (persisted in localStorage) + OP Intro Playback State
+  const [titleTelops, setTitleTelops] = useState<TitleTelopSettings>(loadInitialTitleTelops);
+  const [episodeIntroStartedAt, setEpisodeIntroStartedAt] = useState<number | null>(null);
+  const [isEpisodeIntroPlaying, setIsEpisodeIntroPlaying] = useState<boolean>(false);
+  const [episodeIntroTick, setEpisodeIntroTick] = useState<number>(0);
+  const episodeIntroTimerRef = useRef<number | null>(null);
 
   // Timeline Studio State (IndexedDB persisted clips + BGM + Export + Preview)
   const [clips, setClips] = useState<TimelineClip[]>([]);
@@ -215,6 +266,53 @@ export default function App() {
     void saveClipToDb(newClip).catch(() => {});
   }, []);
 
+  // Persist magical title telops to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TITLE_TELOPS_STORAGE_KEY, JSON.stringify(titleTelops));
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }, [titleTelops]);
+
+  // Clean up OP intro timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (episodeIntroTimerRef.current !== null) {
+        window.clearTimeout(episodeIntroTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleUpdateChannelTitle = useCallback((patch: Partial<ChannelTitleSettings>) => {
+    setTitleTelops((prev) => ({
+      ...prev,
+      channel: { ...prev.channel, ...patch },
+    }));
+  }, []);
+
+  const handleUpdateEpisodeTitle = useCallback((patch: Partial<EpisodeTitleSettings>) => {
+    setTitleTelops((prev) => ({
+      ...prev,
+      episode: { ...prev.episode, ...patch },
+    }));
+  }, []);
+
+  const handlePlayEpisodeIntro = useCallback(() => {
+    if (episodeIntroTimerRef.current !== null) {
+      window.clearTimeout(episodeIntroTimerRef.current);
+    }
+    setEpisodeIntroStartedAt(performance.now());
+    setIsEpisodeIntroPlaying(true);
+    setEpisodeIntroTick((prev) => prev + 1);
+
+    episodeIntroTimerRef.current = window.setTimeout(() => {
+      setIsEpisodeIntroPlaying(false);
+      setEpisodeIntroStartedAt(null);
+      episodeIntroTimerRef.current = null;
+    }, EPISODE_INTRO_DURATION_MS);
+  }, []);
+
   const {
     isSupported: isVideoRecordSupported,
     isRecordingVideo,
@@ -239,6 +337,8 @@ export default function App() {
       prediction,
       flipVisible,
       activeFlip,
+      titleTelops,
+      episodeIntroStartedAt,
     },
     micStream,
     tts.ensureAudioStream,
@@ -763,6 +863,9 @@ export default function App() {
           activeFlip={activeFlip}
           flipAnimKey={flipAnimKey}
           flipAnimDir={flipAnimDir}
+          titleTelops={titleTelops}
+          isEpisodeIntroPlaying={isEpisodeIntroPlaying}
+          episodeIntroTick={episodeIntroTick}
           fullscreenMode={fullscreenMode}
           onEnterFullscreen={enterFullscreen}
           onExitFullscreen={exitFullscreen}
@@ -813,6 +916,11 @@ export default function App() {
             onAddFlip={handleAddFlip}
             onDeleteCurrentFlip={handleDeleteCurrentFlip}
             onUpdateCurrentFlip={handleUpdateCurrentFlip}
+            titleTelops={titleTelops}
+            onUpdateChannelTitle={handleUpdateChannelTitle}
+            onUpdateEpisodeTitle={handleUpdateEpisodeTitle}
+            isEpisodeIntroPlaying={isEpisodeIntroPlaying}
+            onPlayEpisodeIntro={handlePlayEpisodeIntro}
             isVideoRecordSupported={isVideoRecordSupported}
             isRecordingVideo={isRecordingVideo}
             recordedElapsedSec={recordedElapsedSec}

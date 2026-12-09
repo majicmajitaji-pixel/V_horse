@@ -4,6 +4,7 @@ import {
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
   AVATAR_VARIANT_SPRITES,
+  OVERLAY_FRAMES,
   type AspectRatio,
   type AvatarSpriteKey,
   type AvatarVariant,
@@ -14,6 +15,7 @@ import {
   type FullscreenMode,
   type PredictionData,
   type StudioMode,
+  type TitleTelopSettings,
 } from '../types';
 
 export type FlipAnimDir = 'enter' | 'next' | 'prev';
@@ -37,6 +39,9 @@ interface AvatarStageProps {
   activeFlip: FlipCard | null;
   flipAnimKey: number;
   flipAnimDir: FlipAnimDir;
+  titleTelops: TitleTelopSettings;
+  isEpisodeIntroPlaying: boolean;
+  episodeIntroTick: number;
   fullscreenMode: FullscreenMode;
   onEnterFullscreen: (mode: 'obs' | 'video') => void;
   onExitFullscreen: () => void;
@@ -61,6 +66,9 @@ export function AvatarStage({
   activeFlip,
   flipAnimKey,
   flipAnimDir,
+  titleTelops,
+  isEpisodeIntroPlaying,
+  episodeIntroTick,
   fullscreenMode,
   onEnterFullscreen,
   onExitFullscreen,
@@ -75,7 +83,7 @@ export function AvatarStage({
   const isFullscreen = fullscreenMode !== 'none';
   const effectiveVariant: AvatarVariant = failedVariants[avatarVariant] ? 'full' : avatarVariant;
 
-  // Eagerly preload all 18 sprite images across full / upper / closeup folders so switching never flickers
+  // Eagerly preload all 18 sprite images + 2 magical overlay frames so switching never flickers
   useEffect(() => {
     const preloaded: HTMLImageElement[] = [];
     AVATAR_VARIANTS.forEach((variant) => {
@@ -84,6 +92,11 @@ export function AvatarStage({
         img.src = AVATAR_VARIANT_SPRITES[variant][key];
         preloaded.push(img);
       });
+    });
+    [OVERLAY_FRAMES.channel, OVERLAY_FRAMES.episode].forEach((src) => {
+      const img = new Image();
+      img.src = src;
+      preloaded.push(img);
     });
     return () => {
       preloaded.length = 0;
@@ -361,6 +374,117 @@ export function AvatarStage({
                   </p>
                 </div>
                 <div className="tv-flip-corner" aria-hidden="true" />
+              </div>
+            </div>
+          )}
+
+          {/* ① Magical Girl Channel Title Frame Overlay */}
+          {titleTelops.channel.visible && (
+            <div
+              id="magical-channel-telop"
+              className={`magical-channel-wrap pos-${titleTelops.channel.position} font-${titleTelops.channel.fontStyle} ${
+                aspectRatio === '16:9' ? 'is-landscape' : ''
+              }`}
+              style={{
+                width: `${Math.min(
+                  96,
+                  Math.round(
+                    (aspectRatio === '16:9' ? 34 : 62) * (titleTelops.channel.size / 100),
+                  ),
+                )}%`,
+              }}
+            >
+              <div className="magical-channel-frame-box">
+                <img
+                  src={OVERLAY_FRAMES.channel}
+                  alt=""
+                  className="magical-frame-img"
+                  draggable={false}
+                />
+                <div className="magical-channel-text-slot">
+                  <span
+                    className={`magical-text-stack ${
+                      (titleTelops.channel.text.trim() || 'V-Horse チャンネル').length > 14
+                        ? 'is-long'
+                        : ''
+                    }`}
+                  >
+                    <span className="magical-text-back" aria-hidden="true">
+                      {titleTelops.channel.text.trim() || 'V-Horse チャンネル'}
+                    </span>
+                    <span className="magical-text-mid" aria-hidden="true">
+                      {titleTelops.channel.text.trim() || 'V-Horse チャンネル'}
+                    </span>
+                    <span className="magical-text-front">
+                      {titleTelops.channel.text.trim() || 'V-Horse チャンネル'}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ② Magical Girl Anime Episode Title Frame Overlay */}
+          {(titleTelops.episode.visible || isEpisodeIntroPlaying) && (
+            <div
+              id="magical-episode-telop"
+              className={`magical-episode-wrap pos-${titleTelops.episode.position} font-${titleTelops.episode.fontStyle} ${
+                aspectRatio === '16:9' ? 'is-landscape' : ''
+              }`}
+            >
+              <div
+                key={isEpisodeIntroPlaying ? `intro-${episodeIntroTick}` : 'static'}
+                className={`magical-episode-card ${
+                  isEpisodeIntroPlaying
+                    ? titleTelops.episode.visible
+                      ? 'is-intro-enter-stay'
+                      : 'is-intro-playing'
+                    : ''
+                }`}
+              >
+                <img
+                  src={OVERLAY_FRAMES.episode}
+                  alt=""
+                  className="magical-frame-img"
+                  draggable={false}
+                />
+
+                {isEpisodeIntroPlaying && (
+                  <div className="magical-sparkles" aria-hidden="true">
+                    <span className="sparkle-star s1">✦</span>
+                    <span className="sparkle-star s2">✧</span>
+                    <span className="sparkle-star s3">✦</span>
+                    <span className="sparkle-star s4">✧</span>
+                    <span className="sparkle-star s5">✦</span>
+                    <span className="sparkle-star s6">✧</span>
+                  </div>
+                )}
+
+                {titleTelops.episode.episodeLabel.trim() && (
+                  <div className="magical-episode-badge">
+                    <span>{titleTelops.episode.episodeLabel.trim()}</span>
+                  </div>
+                )}
+
+                <div className="magical-episode-text-slot">
+                  <span
+                    className={`magical-text-stack episode-main-stack ${
+                      (titleTelops.episode.mainTitle.trim() || '今日の競馬予想！').length > 22
+                        ? 'is-long'
+                        : ''
+                    }`}
+                  >
+                    <span className="magical-text-back" aria-hidden="true">
+                      {titleTelops.episode.mainTitle.trim() || '今日の競馬予想！'}
+                    </span>
+                    <span className="magical-text-mid" aria-hidden="true">
+                      {titleTelops.episode.mainTitle.trim() || '今日の競馬予想！'}
+                    </span>
+                    <span className="magical-text-front">
+                      {titleTelops.episode.mainTitle.trim() || '今日の競馬予想！'}
+                    </span>
+                  </span>
+                </div>
               </div>
             </div>
           )}

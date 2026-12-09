@@ -3369,3 +3369,471 @@ input[type='range']::-webkit-slider-thumb {
     gap: 8px;
   }
 }
+
+/* =========================================================
+   Magical Girl Anime Title Telop Controls & Stage Overlays
+   ========================================================= */
+:root {
+  --font-mincho: 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+}
+
+.panel-magical-telop {
+  border-color: rgba(255, 133, 162, 0.3);
+}
+
+.telop-subcard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(17, 24, 21, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.telop-subcard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.telop-subcard-title {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #ffd3df;
+  letter-spacing: 0.02em;
+}
+
+.tag-magical {
+  background: rgba(255, 133, 162, 0.22);
+  color: #ffb8ca;
+  border-color: rgba(255, 133, 162, 0.45);
+}
+
+.tag-magical-gold {
+  background: rgba(230, 191, 90, 0.2);
+  color: #f8dd89;
+  border-color: rgba(230, 191, 90, 0.45);
+}
+
+.telop-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.telop-option-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.telop-seg-group {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.telop-seg-btn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.14s ease;
+}
+
+.telop-seg-btn.is-active {
+  background: linear-gradient(135deg, #ff799c 0%, #e44e7d 100%);
+  color: #ffffff;
+}
+
+.btn-magical-intro {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(246, 211, 101, 0.65);
+  background: linear-gradient(135deg, #ff7aa0 0%, #f5628e 55%, #f2a65a 100%);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 5px 14px rgba(255, 122, 160, 0.28);
+  touch-action: manipulation;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.btn-magical-intro:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.btn-magical-intro.is-playing {
+  box-shadow: 0 0 0 2px rgba(248, 215, 108, 0.55), 0 6px 18px rgba(255, 122, 160, 0.45);
+}
+
+.layer-pill-magical {
+  border-color: rgba(255, 133, 162, 0.48);
+  color: #ffc8d7;
+}
+
+.layer-pill-magical.is-on {
+  background: rgba(255, 133, 162, 0.28);
+  border-color: #f8d76c;
+  color: #ffffff;
+}
+
+/* =========================================================
+   Stage Overlays: ① Magical Girl Channel Title Frame
+   ========================================================= */
+.magical-channel-wrap {
+  position: absolute;
+  z-index: 16;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgba(18, 10, 18, 0.34));
+  transition: width 0.12s ease;
+}
+
+.magical-channel-wrap.pos-top-left {
+  top: 12px;
+  left: 10px;
+}
+
+.magical-channel-wrap.pos-top-right {
+  top: 12px;
+  right: 10px;
+}
+
+.magical-channel-wrap.pos-bottom-left {
+  bottom: 14px;
+  left: 10px;
+}
+
+.stage-workspace.is-fullscreen .magical-channel-wrap.pos-top-left,
+.stage-workspace.is-fullscreen .magical-channel-wrap.pos-top-right {
+  top: calc(14px + env(safe-area-inset-top, 0px));
+}
+
+.stage-workspace.is-fullscreen .magical-channel-wrap.pos-bottom-left {
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.magical-channel-frame-box {
+  position: relative;
+  width: 100%;
+  container-type: inline-size;
+}
+
+.magical-frame-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  pointer-events: none;
+}
+
+.magical-channel-text-slot {
+  position: absolute;
+  top: 23%;
+  bottom: 22%;
+  left: 16.5%;
+  right: 12%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow: hidden;
+  padding: 0 2%;
+}
+
+/* =========================================================
+   Stage Overlays: ② Magical Girl Anime Episode Title Frame
+   ========================================================= */
+.magical-episode-wrap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 94%;
+  z-index: 18;
+  pointer-events: none;
+}
+
+.magical-episode-wrap.is-landscape {
+  width: 66%;
+}
+
+.magical-episode-wrap.pos-center {
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.magical-episode-wrap.pos-top {
+  top: 18px;
+}
+
+.magical-episode-wrap.pos-bottom {
+  bottom: 18px;
+}
+
+.stage-workspace.is-fullscreen .magical-episode-wrap.pos-top {
+  top: calc(20px + env(safe-area-inset-top, 0px));
+}
+
+.stage-workspace.is-fullscreen .magical-episode-wrap.pos-bottom {
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+}
+
+.magical-episode-card {
+  position: relative;
+  width: 100%;
+  container-type: inline-size;
+  filter: drop-shadow(0 10px 24px rgba(24, 10, 20, 0.4));
+  transform-origin: center center;
+}
+
+.magical-episode-card.is-intro-playing {
+  animation: magicalIntroPlay 4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.magical-episode-card.is-intro-enter-stay {
+  animation: magicalIntroStay 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes magicalIntroPlay {
+  0% {
+    opacity: 0;
+    transform: scale(0.78) translateY(10px);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.035) translateY(-2px);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  86% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04) translateY(-6px);
+  }
+}
+
+@keyframes magicalIntroStay {
+  0% {
+    opacity: 0;
+    transform: scale(0.8) translateY(10px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.03) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Floating Magical Sparkles during OP Intro */
+.magical-sparkles {
+  position: absolute;
+  inset: -4% -2%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.sparkle-star {
+  position: absolute;
+  font-size: 6cqw;
+  line-height: 1;
+  color: #ffe37d;
+  text-shadow: 0 0 8px rgba(255, 227, 125, 0.95), 0 0 14px rgba(255, 133, 162, 0.75);
+  animation: sparkleTwinkle 0.95s ease-in-out infinite alternate;
+}
+
+.sparkle-star.s1 {
+  top: 12%;
+  left: 7%;
+  animation-delay: 0s;
+}
+.sparkle-star.s2 {
+  top: 14%;
+  right: 7%;
+  color: #ff9ec2;
+  animation-delay: 0.2s;
+}
+.sparkle-star.s3 {
+  top: 2%;
+  left: 24%;
+  color: #ffffff;
+  font-size: 4.5cqw;
+  animation-delay: 0.35s;
+}
+.sparkle-star.s4 {
+  top: 3%;
+  right: 24%;
+  animation-delay: 0.12s;
+}
+.sparkle-star.s5 {
+  bottom: 8%;
+  left: 11%;
+  color: #ff9ec2;
+  animation-delay: 0.28s;
+}
+.sparkle-star.s6 {
+  bottom: 9%;
+  right: 11%;
+  animation-delay: 0.45s;
+}
+
+@keyframes sparkleTwinkle {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.72) rotate(-12deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.18) rotate(12deg);
+  }
+}
+
+/* Top Gemstone Episode Label Pill */
+.magical-episode-badge {
+  position: absolute;
+  top: 3.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  max-width: 54%;
+  padding: 0.9cqw 3.8cqw;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff76a0 0%, #e6427e 100%);
+  border: 1.5px solid #f8d76c;
+  box-shadow: 0 3px 10px rgba(185, 28, 92, 0.36);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.magical-episode-badge span {
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 3.7cqw;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow:
+    -1px -1px 0 #a3154d,
+    1px -1px 0 #a3154d,
+    -1px 1px 0 #a3154d,
+    1px 1px 0 #a3154d;
+}
+
+.magical-episode-text-slot {
+  position: absolute;
+  top: 27%;
+  bottom: 22%;
+  left: 19.5%;
+  right: 19.5%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 1.5%;
+  overflow: hidden;
+}
+
+/* =========================================================
+   Magical Girl Double-Outline Typography (袋文字)
+   ========================================================= */
+.font-rounded .magical-text-stack,
+.font-rounded .magical-episode-badge span {
+  font-family: var(--font-display);
+}
+
+.font-mincho .magical-text-stack,
+.font-mincho .magical-episode-badge span {
+  font-family: var(--font-mincho);
+}
+
+.magical-text-stack {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  max-width: 100%;
+  font-weight: 800;
+  font-size: 6.4cqw;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.magical-text-stack.is-long {
+  font-size: 5.3cqw;
+}
+
+.magical-text-stack.episode-main-stack {
+  font-size: 4.8cqw;
+  line-height: 1.32;
+}
+
+.magical-text-stack.episode-main-stack.is-long {
+  font-size: 4.1cqw;
+}
+
+.magical-text-back,
+.magical-text-mid,
+.magical-text-front {
+  grid-area: 1 / 1;
+  position: relative;
+}
+
+.magical-text-back {
+  z-index: 1;
+  color: transparent;
+  -webkit-text-stroke: 0.28em #f38bb0;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 1.5px 2px rgba(140, 20, 68, 0.28));
+}
+
+.magical-text-mid {
+  z-index: 2;
+  color: transparent;
+  -webkit-text-stroke: 0.16em #ffffff;
+  paint-order: stroke fill;
+}
+
+.magical-text-front {
+  z-index: 3;
+  color: #b81d5c;
+}
+
+@media (max-width: 640px) {
+  #input-channel-title,
+  #input-episode-label,
+  #input-episode-main {
+    font-size: 16px;
+  }
+}

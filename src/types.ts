@@ -155,4 +155,34 @@ export interface TimelineClip {
 
 export type MobileMainTab = 'studio' | 'timeline';
 
+export const OVERLAY_FRAMES = {
+  channel: `${BASE_URL}overlays/channel_frame_magical.png`,
+  episode: `${BASE_URL}overlays/episode_frame_magical.png`,
+} as const;
 
+export type TitleFontStyle = 'rounded' | 'mincho';
+export type ChannelTitlePosition = 'top-left' | 'top-right' | 'bottom-left';
+export type EpisodeTitlePosition = 'center' | 'top' | 'bottom';
+
+export interface ChannelTitleSettings {
+  visible: boolean;
+  text: string;
+  position: ChannelTitlePosition;
+  size: number; // 65..140 (%)
+  fontStyle: TitleFontStyle;
+}
+
+export interface EpisodeTitleSettings {
+  visible: boolean;
+  episodeLabel: string;
+  mainTitle: string;
+  position: EpisodeTitlePosition;
+  fontStyle: TitleFontStyle;
+}
+
+export interface TitleTelopSettings {
+  channel: ChannelTitleSettings;
+  episode: EpisodeTitleSettings;
+}
+
+export const EPISODE_INTRO_DURATION_MS = 4000;

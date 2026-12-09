@@ -29,17 +29,21 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { AivisTtsSection } from './AivisTtsSection';
+import { TitleTelopSection } from './TitleTelopSection';
 import type { UseAivisTtsResult } from '../hooks/useAivisTts';
 import {
   CAMERA_PRESETS,
   type BackgroundMode,
   type CameraPreset,
+  type ChannelTitleSettings,
   type CustomImageFit,
+  type EpisodeTitleSettings,
   type ExpressionMode,
   type FlipCard,
   type FlipTheme,
   type PredictionData,
   type StudioMode,
+  type TitleTelopSettings,
 } from '../types';
 
 interface ControlPanelProps {
@@ -87,6 +91,12 @@ interface ControlPanelProps {
   onAddFlip: () => void;
   onDeleteCurrentFlip: () => void;
   onUpdateCurrentFlip: (patch: Partial<Pick<FlipCard, 'ribbon' | 'body' | 'theme'>>) => void;
+  // Magical Title Telops
+  titleTelops: TitleTelopSettings;
+  onUpdateChannelTitle: (patch: Partial<ChannelTitleSettings>) => void;
+  onUpdateEpisodeTitle: (patch: Partial<EpisodeTitleSettings>) => void;
+  isEpisodeIntroPlaying: boolean;
+  onPlayEpisodeIntro: () => void;
   // Direct video / clip recording props
   isVideoRecordSupported: boolean;
   isRecordingVideo: boolean;
@@ -155,6 +165,11 @@ export function ControlPanel({
   onAddFlip,
   onDeleteCurrentFlip,
   onUpdateCurrentFlip,
+  titleTelops,
+  onUpdateChannelTitle,
+  onUpdateEpisodeTitle,
+  isEpisodeIntroPlaying,
+  onPlayEpisodeIntro,
   isVideoRecordSupported,
   isRecordingVideo,
   recordedElapsedSec,
@@ -329,6 +344,26 @@ export function ControlPanel({
             >
               {flipVisible ? <Eye size={13} /> : <EyeOff size={13} />}
               <span>フリップ</span>
+            </button>
+            <button
+              id="btn-quick-channel-toggle"
+              type="button"
+              className={`layer-pill ${titleTelops.channel.visible ? 'is-on' : ''}`}
+              onClick={() => onUpdateChannelTitle({ visible: !titleTelops.channel.visible })}
+              aria-pressed={titleTelops.channel.visible}
+            >
+              {titleTelops.channel.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+              <span>CH名</span>
+            </button>
+            <button
+              id="btn-quick-episode-intro"
+              type="button"
+              className={`layer-pill layer-pill-magical ${isEpisodeIntroPlaying ? 'is-on' : ''}`}
+              onClick={onPlayEpisodeIntro}
+              title="アニメ回タイトルのOP演出を再生"
+            >
+              <Sparkles size={13} />
+              <span>OP演出</span>
             </button>
           </div>
 
@@ -570,6 +605,15 @@ export function ControlPanel({
         onSpeakNextLine={onSpeakNextWithSync}
         onStopSpeaking={tts.stopSpeaking}
         onSaveWav={() => void tts.saveWav()}
+      />
+
+      {/* 3.8. Magical Girl Channel & Episode Title Telops */}
+      <TitleTelopSection
+        settings={titleTelops}
+        onUpdateChannel={onUpdateChannelTitle}
+        onUpdateEpisode={onUpdateEpisodeTitle}
+        isEpisodeIntroPlaying={isEpisodeIntroPlaying}
+        onPlayEpisodeIntro={onPlayEpisodeIntro}
       />
 
       {/* 4. TV Variety Flip Board */}
