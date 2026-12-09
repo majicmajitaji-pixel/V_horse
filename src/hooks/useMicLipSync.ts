@@ -27,7 +27,9 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastAboveThresholdRef = useRef<number>(0);
   const smoothedVolRef = useRef<number>(0);
@@ -38,15 +40,38 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    if (sourceRef.current) {
+      try {
+        sourceRef.current.disconnect();
+      } catch {
+        // Ignore disconnect errors during teardown
+      }
+      sourceRef.current = null;
+    }
+    if (analyserRef.current) {
+      try {
+        analyserRef.current.disconnect();
+      } catch {
+        // Ignore disconnect errors during teardown
+      }
+      analyserRef.current = null;
+    }
+    if (silentGainRef.current) {
+      try {
+        silentGainRef.current.disconnect();
+      } catch {
+        // Ignore disconnect errors during teardown
+      }
+      silentGainRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
     if (audioCtxRef.current) {
-      void audioCtxRef.current.close();
+      void audioCtxRef.current.close().catch(() => {});
       audioCtxRef.current = null;
     }
-    analyserRef.current = null;
     smoothedVolRef.current = 0;
     setIsMicActive(false);
     setVolume(0);
@@ -56,29 +81,65 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
 
   const startMic = useCallback(async () => {
     setError(null);
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setError('このブラウザではマイク入力がサポートされていません。');
+      setError(
+        'マイクAPIを利用できません。iPhone / Android では HTTPS（GitHub Pages 等）で開いてください。',
+      );
       return;
     }
 
+    const AudioContextCtor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+
+    if (!AudioContextCtor) {
+      setError('このブラウザでは Web Audio API がサポートされていません。');
+      return;
+    }
+
+    // IMPORTANT (iOS Safari): Create and resume AudioContext SYNCHRONOUSLY inside
+    // the button click handler BEFORE any `await` (e.g. getUserMedia) so Safari
+    // unlocks the audio session within the active user gesture.
+    stopMic();
+    setIsDemoTalking(false);
+
+    let audioCtx: AudioContext | null = null;
     try {
-      stopMic();
-      setIsDemoTalking(false);
+      audioCtx = new AudioContextCtor();
+      audioCtxRef.current = audioCtx;
+      const resumePromise = audioCtx.resume().catch(() => {});
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: false,
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: false,
+        });
+      } catch (constraintErr) {
+        // Fallback for older iOS Safari / Android browsers rejecting audio constraint objects
+        if (
+          constraintErr instanceof DOMException &&
+          (constraintErr.name === 'OverconstrainedError' || constraintErr.name === 'TypeError')
+        ) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        } else {
+          throw constraintErr;
+        }
+      }
 
-      const AudioContextCtor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const audioCtx = new AudioContextCtor();
-      if (audioCtx.state === 'suspended') {
+      // Guard if stopMic() was called while waiting for permission
+      if (audioCtxRef.current !== audioCtx) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      await resumePromise;
+      if (audioCtx.state !== 'running') {
         await audioCtx.resume();
       }
 
@@ -86,17 +147,32 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 1024;
       analyser.smoothingTimeConstant = 0.45;
+
+      // IMPORTANT (iOS Safari): Connect through a 0-gain silent GainNode to destination
+      // so Safari continuously pulls the audio graph without producing speaker feedback.
+      const silentGain = audioCtx.createGain();
+      silentGain.gain.value = 0;
+
       source.connect(analyser);
+      analyser.connect(silentGain);
+      silentGain.connect(audioCtx.destination);
 
       streamRef.current = stream;
-      audioCtxRef.current = audioCtx;
+      sourceRef.current = source;
       analyserRef.current = analyser;
+      silentGainRef.current = silentGain;
       setIsMicActive(true);
 
       const dataArray = new Uint8Array(analyser.fftSize);
 
       const tick = () => {
-        if (!analyserRef.current) return;
+        if (!analyserRef.current || !audioCtxRef.current) return;
+
+        // Re-attempt resume if iOS temporarily suspended the context
+        if (audioCtxRef.current.state === 'suspended') {
+          void audioCtxRef.current.resume().catch(() => {});
+        }
+
         analyserRef.current.getByteTimeDomainData(dataArray);
 
         let sumSquares = 0;
@@ -105,8 +181,7 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
           sumSquares += normalized * normalized;
         }
         const rms = Math.sqrt(sumSquares / dataArray.length);
-        // Scale conversational mic RMS (~0.01 - 0.35) cleanly to 0..100
-        const scaled = Math.min(100, rms * 340);
+        const scaled = Math.min(100, rms * 360);
         const smoothed = smoothedVolRef.current * 0.55 + scaled * 0.45;
         smoothedVolRef.current = smoothed;
         setVolume(Math.round(smoothed));
@@ -134,14 +209,30 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         setError('マイクへのアクセスが拒否されました。ブラウザの権限設定を確認してください。');
       } else if (err instanceof DOMException && err.name === 'NotFoundError') {
-        setError('利用可能なマイクが見つかりませんでした。テスト発話ボタンで動作を確認できます。');
+        setError('利用可能なマイクが見つかりませんでした。デモ発話ボタンで動作を確認できます。');
       } else {
-        setError('マイクの起動に失敗しました。接続状態を確認してください。');
+        setError('マイクの起動に失敗しました。HTTPS接続とマイク許可を確認してください。');
       }
     }
   }, [stopMic]);
 
-  // Demo talk simulation (for testing lip-sync & bounce without a microphone)
+  // Recover AudioContext on mobile Safari after app-switch / screen wake
+  useEffect(() => {
+    if (!isMicActive) return;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && audioCtxRef.current) {
+        if (audioCtxRef.current.state !== 'running') {
+          void audioCtxRef.current.resume().catch(() => {});
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isMicActive]);
+
+  // Demo talk simulation
   useEffect(() => {
     if (!isDemoTalking || isMicActive) return;
 
@@ -150,12 +241,13 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
 
     const simulate = (now: number) => {
       const elapsed = (now - startTime) / 1000;
-      // Natural conversational cadence with short pauses
       const phraseGate = Math.sin(elapsed * 2.1) > -0.35 ? 1 : 0;
       const syllable =
         Math.abs(Math.sin(elapsed * 11.5)) * 0.65 +
         Math.abs(Math.sin(elapsed * 7.2 + 0.8)) * 0.35;
-      const simulatedVol = phraseGate ? Math.round(10 + syllable * 58) : Math.round(4 + Math.random() * 4);
+      const simulatedVol = phraseGate
+        ? Math.round(10 + syllable * 58)
+        : Math.round(4 + Math.random() * 4);
       setVolume(simulatedVol);
 
       const talkingNow = simulatedVol >= thresholdRef.current;

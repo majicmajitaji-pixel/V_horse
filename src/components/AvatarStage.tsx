@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Monitor, Smartphone, Maximize2, Minimize2 } from 'lucide-react';
+import { Monitor, Smartphone, Maximize2 } from 'lucide-react';
 import {
   AVATAR_SPRITES,
   type AspectRatio,
@@ -22,8 +22,9 @@ interface AvatarStageProps {
   customBgUrl: string | null;
   customImageFit: CustomImageFit;
   prediction: PredictionData;
-  obsCleanMode: boolean;
-  onToggleObsCleanMode: () => void;
+  recordingMode: boolean;
+  onEnterRecordingMode: () => void;
+  onExitRecordingMode: () => void;
 }
 
 const SPRITE_KEYS = Object.keys(AVATAR_SPRITES) as AvatarSpriteKey[];
@@ -40,12 +41,15 @@ export function AvatarStage({
   customBgUrl,
   customImageFit,
   prediction,
-  obsCleanMode,
-  onToggleObsCleanMode,
+  recordingMode,
+  onEnterRecordingMode,
+  onExitRecordingMode,
 }: AvatarStageProps) {
   const [bounceTick, setBounceTick] = useState(0);
+  const [showExitHint, setShowExitHint] = useState(false);
   const prevTalkingRef = useRef(false);
   const lastBounceAtRef = useRef(0);
+  const enteredRecordingAtRef = useRef(0);
 
   // Trigger a cute pop bounce when speech begins in normal mode
   useEffect(() => {
@@ -60,6 +64,27 @@ export function AvatarStage({
       }
     }
   }, [isTalking, expressionMode]);
+
+  // Show a brief auto-hiding tap-to-exit hint right after entering recording mode
+  useEffect(() => {
+    if (!recordingMode) {
+      setShowExitHint(false);
+      return;
+    }
+    enteredRecordingAtRef.current = performance.now();
+    setShowExitHint(true);
+    const timer = window.setTimeout(() => {
+      setShowExitHint(false);
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [recordingMode]);
+
+  const handleStageTapToExit = () => {
+    if (!recordingMode) return;
+    // Ignore accidental click bleed immediately after tapping the enter button
+    if (performance.now() - enteredRecordingAtRef.current < 260) return;
+    onExitRecordingMode();
+  };
 
   const activeSprite: AvatarSpriteKey = (() => {
     if (expressionMode === 'happy') return 'happy_open';
@@ -78,7 +103,7 @@ export function AvatarStage({
 
   const stageBgClass =
     backgroundMode === 'transparent'
-      ? obsCleanMode
+      ? recordingMode
         ? 'bg-obs-transparent'
         : 'bg-transparent-preview'
       : `bg-mode-${backgroundMode}`;
@@ -92,10 +117,13 @@ export function AvatarStage({
 
   return (
     <section
-      className={`stage-workspace ${obsCleanMode ? 'is-obs-clean' : ''}`}
+      className={`stage-workspace ${recordingMode ? 'is-recording' : ''}`}
       aria-label="VTuber収録ステージ"
+      onClick={recordingMode ? handleStageTapToExit : undefined}
+      role={recordingMode ? 'button' : undefined}
+      tabIndex={recordingMode ? 0 : undefined}
     >
-      {!obsCleanMode && (
+      {!recordingMode && (
         <div className="stage-toolbar">
           <div className="aspect-toggle" role="group" aria-label="画角切り替え">
             <button
@@ -105,7 +133,7 @@ export function AvatarStage({
               onClick={() => onAspectRatioChange('9:16')}
             >
               <Smartphone size={15} />
-              <span>9:16 縦長</span>
+              <span>9:16</span>
             </button>
             <button
               id="btn-aspect-16-9"
@@ -114,7 +142,7 @@ export function AvatarStage({
               onClick={() => onAspectRatioChange('16:9')}
             >
               <Monitor size={15} />
-              <span>16:9 横長</span>
+              <span>16:9</span>
             </button>
           </div>
 
@@ -123,30 +151,26 @@ export function AvatarStage({
               {activeSprite}.png
             </span>
             <button
-              id="btn-obs-clean-toggle"
+              id="btn-recording-mode"
               type="button"
-              className="btn-ghost-sm"
-              onClick={onToggleObsCleanMode}
-              title="UIを隠してステージのみを表示（OBS収録・画面キャプチャ向け）"
+              className="btn-record-mode"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEnterRecordingMode();
+              }}
+              title="UIを隠してステージだけを全画面表示（画面タップまたはEscで解除）"
             >
               <Maximize2 size={14} />
-              <span>収録表示</span>
+              <span>収録モード</span>
             </button>
           </div>
         </div>
       )}
 
-      {obsCleanMode && (
-        <button
-          id="btn-obs-clean-exit"
-          type="button"
-          className="obs-exit-fab"
-          onClick={onToggleObsCleanMode}
-          title="コントロールパネルに戻る (Esc)"
-        >
-          <Minimize2 size={14} />
-          <span>パネル表示 (Esc)</span>
-        </button>
+      {recordingMode && showExitHint && (
+        <div className="recording-exit-toast" aria-live="polite">
+          画面タップ（または Esc）で収録モードを解除
+        </div>
       )}
 
       <div className="stage-viewport">
@@ -156,6 +180,7 @@ export function AvatarStage({
           data-expression={expressionMode}
           data-sprite={activeSprite}
           data-bg-mode={backgroundMode}
+          data-recording={recordingMode ? 'true' : 'false'}
         >
           {/* Custom uploaded background (e.g., race card / 出馬表) */}
           {backgroundMode === 'custom' && customBgUrl && (
@@ -168,7 +193,7 @@ export function AvatarStage({
 
           {backgroundMode === 'custom' && !customBgUrl && (
             <div className="stage-custom-placeholder">
-              <span>右パネルから出馬表などの背景画像をアップロードしてください</span>
+              <span>操作パネルから出馬表などの背景画像をアップロードしてください</span>
             </div>
           )}
 

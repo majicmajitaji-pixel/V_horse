@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Award } from 'lucide-react';
 import { AvatarStage } from './components/AvatarStage';
 import { ControlPanel } from './components/ControlPanel';
@@ -26,7 +26,9 @@ export default function App() {
   const [customBgUrl, setCustomBgUrl] = useState<string | null>(null);
   const [customBgName, setCustomBgName] = useState<string | null>(null);
   const [customImageFit, setCustomImageFit] = useState<CustomImageFit>('cover');
-  const [obsCleanMode, setObsCleanMode] = useState<boolean>(false);
+  const [recordingMode, setRecordingMode] = useState<boolean>(false);
+  const wasInNativeFullscreenRef = useRef<boolean>(false);
+  const enteredRecordingAtRef = useRef<number>(0);
 
   const [prediction, setPrediction] = useState<PredictionData>({
     visible: true,
@@ -50,11 +52,67 @@ export default function App() {
 
   const isBlinking = useAutoBlink(expressionMode === 'normal');
 
-  // Keyboard shortcuts: 1 / 2 / 3 for expressions, Esc to exit clean OBS view
+  const enterRecordingMode = useCallback(() => {
+    wasInNativeFullscreenRef.current = false;
+    enteredRecordingAtRef.current = performance.now();
+    setRecordingMode(true);
+    // Use native Fullscreen API when available (Android Chrome / Desktop);
+    // iOS Safari cleanly falls back to CSS 100dvh fixed fullscreen.
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    if (!document.fullscreenElement) {
+      if (docEl.requestFullscreen) {
+        void docEl.requestFullscreen().catch(() => {});
+      } else if (docEl.webkitRequestFullscreen) {
+        try {
+          void docEl.webkitRequestFullscreen();
+        } catch {
+          // Fallback to CSS fullscreen
+        }
+      }
+    }
+  }, []);
+
+  const exitRecordingMode = useCallback(() => {
+    wasInNativeFullscreenRef.current = false;
+    setRecordingMode(false);
+    const doc = document as Document & {
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    if (document.fullscreenElement && document.exitFullscreen) {
+      void document.exitFullscreen().catch(() => {});
+    } else if (doc.webkitExitFullscreen) {
+      try {
+        void doc.webkitExitFullscreen();
+      } catch {
+        // Ignore if not in native fullscreen
+      }
+    }
+  }, []);
+
+  // Sync ONLY if native fullscreen stayed active and was then exited by user (e.g. Esc)
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (document.fullscreenElement) {
+        wasInNativeFullscreenRef.current = true;
+      } else if (
+        wasInNativeFullscreenRef.current &&
+        performance.now() - enteredRecordingAtRef.current > 500
+      ) {
+        wasInNativeFullscreenRef.current = false;
+        setRecordingMode(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  // Keyboard shortcuts: 1 / 2 / 3 for expressions, Esc to exit recording mode
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && obsCleanMode) {
-        setObsCleanMode(false);
+      if (event.key === 'Escape' && recordingMode) {
+        exitRecordingMode();
         return;
       }
 
@@ -81,18 +139,18 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [obsCleanMode]);
+  }, [recordingMode, exitRecordingMode]);
 
-  // Make page background fully transparent in OBS clean transparent mode
+  // Make page background fully transparent in OBS transparent recording mode
   useEffect(() => {
-    const isObsFullTransparent = obsCleanMode && backgroundMode === 'transparent';
+    const isObsFullTransparent = recordingMode && backgroundMode === 'transparent';
     document.documentElement.classList.toggle('obs-transparent-body', isObsFullTransparent);
     document.body.classList.toggle('obs-transparent-body', isObsFullTransparent);
     return () => {
       document.documentElement.classList.remove('obs-transparent-body');
       document.body.classList.remove('obs-transparent-body');
     };
-  }, [obsCleanMode, backgroundMode]);
+  }, [recordingMode, backgroundMode]);
 
   // Clean up object URL on unmount
   useEffect(() => {
@@ -127,12 +185,12 @@ export default function App() {
 
   const handleEnableObsCleanTransparent = useCallback(() => {
     setBackgroundMode('transparent');
-    setObsCleanMode(true);
-  }, []);
+    enterRecordingMode();
+  }, [enterRecordingMode]);
 
   return (
-    <div className={`studio-app ${obsCleanMode ? 'is-obs-clean' : ''}`}>
-      {!obsCleanMode && (
+    <div className={`studio-app ${recordingMode ? 'is-recording' : ''}`}>
+      {!recordingMode && (
         <header className="studio-header">
           <div className="brand-group">
             <div className="brand-mark" aria-hidden="true">
@@ -156,7 +214,7 @@ export default function App() {
         </header>
       )}
 
-      <main className={`studio-main ${obsCleanMode ? 'is-obs-clean' : ''}`}>
+      <main className={`studio-main ${recordingMode ? 'is-recording' : ''}`}>
         <AvatarStage
           aspectRatio={aspectRatio}
           onAspectRatioChange={setAspectRatio}
@@ -169,11 +227,12 @@ export default function App() {
           customBgUrl={customBgUrl}
           customImageFit={customImageFit}
           prediction={prediction}
-          obsCleanMode={obsCleanMode}
-          onToggleObsCleanMode={() => setObsCleanMode((prev) => !prev)}
+          recordingMode={recordingMode}
+          onEnterRecordingMode={enterRecordingMode}
+          onExitRecordingMode={exitRecordingMode}
         />
 
-        {!obsCleanMode && (
+        {!recordingMode && (
           <ControlPanel
             expressionMode={expressionMode}
             onExpressionChange={setExpressionMode}
