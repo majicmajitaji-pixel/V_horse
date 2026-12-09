@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AVATAR_RIG_PARTS,
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
   AVATAR_VARIANT_SPRITES,
   EPISODE_INTRO_DURATION_MS,
   OVERLAY_FRAMES,
+  RIG_PART_KEYS,
   type AspectRatio,
+  type AvatarRenderMode,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
@@ -13,11 +16,15 @@ import {
   type ExpressionMode,
   type FlipCard,
   type PredictionData,
+  type RigMotionIntensity,
+  type RigPartKey,
+  type RigPartOffsets,
   type TitleFontStyle,
   type TitleTelopSettings,
 } from '../types';
 import { pickPreferredVideoMime } from '../utils/videoExporter';
 import { splitMagicalTwoLines } from '../utils/magicalTextFit';
+import { createRigPhysicsState, RIG_PIVOTS, stepRigPhysics } from '../utils/live2dRigPhysics';
 
 export interface StageRecorderState {
   aspectRatio: AspectRatio;
@@ -25,10 +32,15 @@ export interface StageRecorderState {
   customBgUrl: string | null;
   customImageFit: CustomImageFit;
   avatarVisible: boolean;
+  avatarRenderMode: AvatarRenderMode;
   avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
   expressionMode: ExpressionMode;
   isTalking: boolean;
+  isBlinking: boolean;
+  volume: number;
+  rigMotionIntensity: RigMotionIntensity;
+  rigPartOffsets: RigPartOffsets;
   scale: number;
   offsetY: number;
   prediction: PredictionData;
@@ -210,6 +222,7 @@ export function useStageRecorder(
     upper: {},
     closeup: {},
   });
+  const rigPartsMapRef = useRef<Partial<Record<RigPartKey, HTMLImageElement>>>({});
   const overlayFramesRef = useRef<{
     channel: HTMLImageElement | null;
     episode: HTMLImageElement | null;
@@ -223,7 +236,7 @@ export function useStageRecorder(
   const prevTalkingRef = useRef(false);
   const bounceStartRef = useRef(0);
 
-  // Preload all 18 avatar sprites + 2 magical overlay frames for instant canvas compositing
+  // Preload all 18 avatar sprites + 12 Live2D rig parts + 2 magical overlay frames
   useEffect(() => {
     AVATAR_VARIANTS.forEach((variant) => {
       AVATAR_SPRITE_KEYS.forEach((key) => {
@@ -232,6 +245,13 @@ export function useStageRecorder(
         img.src = AVATAR_VARIANT_SPRITES[variant][key];
         spritesMapRef.current[variant][key] = img;
       });
+    });
+
+    RIG_PART_KEYS.forEach((key) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = AVATAR_RIG_PARTS[key];
+      rigPartsMapRef.current[key] = img;
     });
 
     const chImg = new Image();
@@ -315,10 +335,14 @@ export function useStageRecorder(
       }
 
       const startTime = performance.now();
+      let lastFrameNow = startTime;
+      const rigPhysics = createRigPhysicsState();
 
       const drawFrame = (now: number) => {
         const cur = stateRef.current;
         const t = (now - startTime) / 1000;
+        const dt = Math.max(0.001, (now - lastFrameNow) / 1000);
+        lastFrameNow = now;
 
         // 1. Background
         ctx.clearRect(0, 0, W, H);
@@ -375,52 +399,159 @@ export function useStageRecorder(
           ctx.fillRect(0, 0, W, H);
         }
 
-        // 2. Avatar with 2.5D alive motion & variant-native framing (when visible)
-        const variantSprites = spritesMapRef.current[cur.avatarVariant];
-        const sprite =
-          variantSprites[cur.activeSprite] ?? spritesMapRef.current.full[cur.activeSprite];
-        if (cur.avatarVisible && sprite && sprite.complete && sprite.naturalWidth > 0) {
+        // 2. Avatar Layer: Live2D-Style 7-Layer Spring Rig OR 1-Sheet Sprite Mode
+        if (cur.avatarVisible && cur.avatarRenderMode === 'live2d') {
+          const pose = stepRigPhysics(rigPhysics, {
+            dt,
+            expressionMode: cur.expressionMode,
+            isTalking: cur.isTalking,
+            isBlinking: cur.isBlinking,
+            volume: cur.volume,
+            intensity: cur.rigMotionIntensity,
+          });
+
           const isLandscape = W > H;
-          const isFull = cur.avatarVariant === 'full';
-          const baseH = isFull
-            ? H * 0.78
-            : isLandscape
-              ? H * 0.86
-              : cur.avatarVariant === 'closeup'
-                ? W * 1.18
-                : W * 1.12;
-          const baseW = baseH * (sprite.naturalWidth / sprite.naturalHeight);
-          const scaledW = baseW * (cur.scale / 100);
-          const scaledH = baseH * (cur.scale / 100);
+          const baseSize = isLandscape ? H * 0.86 : W * 1.18;
+          const drawSize = baseSize * (cur.scale / 100);
+          const rigScale = drawSize / 1024;
+          const originX = (W - drawSize) / 2;
+          const originY = H - drawSize + (cur.offsetY / 100) * H;
+          const parts = rigPartsMapRef.current;
+          const off = cur.rigPartOffsets;
 
-          let motionY = 0;
-          let motionRot = 0;
-          if (cur.expressionMode === 'happy') {
-            motionY = -Math.abs(Math.sin(t * Math.PI * 1.75)) * (H * 0.018);
-            motionRot = Math.sin(t * Math.PI * 1.75) * 0.016;
-          } else if (cur.expressionMode === 'thinking') {
-            motionY = Math.sin(t * 1.4) * (H * 0.004);
-            motionRot = Math.sin(t * 1.4) * 0.008;
-          } else {
-            motionY = -Math.sin(t * 1.65) * (H * 0.006);
-          }
+          const drawRigImg = (key: RigPartKey) => {
+            const im = parts[key];
+            if (im && im.complete && im.naturalWidth > 0) {
+              ctx.drawImage(im, 0, 0, 1024, 1024);
+            }
+          };
 
-          // Talk pop bounce
-          const bounceElapsed = (now - bounceStartRef.current) / 1000;
-          if (bounceElapsed >= 0 && bounceElapsed < 0.28) {
-            motionY -= Math.sin((bounceElapsed / 0.28) * Math.PI) * (H * 0.016);
-          }
-
-          const topY = isFull
-            ? H * 0.2 + (cur.offsetY / 100) * H + motionY
-            : H - scaledH + (cur.offsetY / 100) * H + motionY;
-          const centerX = W / 2;
+          const drawWithPivot = (
+            pivot: { x: number; y: number },
+            tx: number,
+            ty: number,
+            angleDeg: number,
+            sx: number,
+            sy: number,
+            drawFn: () => void,
+          ) => {
+            ctx.save();
+            ctx.translate(tx, ty);
+            ctx.translate(pivot.x, pivot.y);
+            if (angleDeg !== 0) ctx.rotate((angleDeg * Math.PI) / 180);
+            if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+            ctx.translate(-pivot.x, -pivot.y);
+            drawFn();
+            ctx.restore();
+          };
 
           ctx.save();
-          ctx.translate(centerX, topY + scaledH / 2);
-          ctx.rotate(motionRot);
-          ctx.drawImage(sprite, -scaledW / 2, -scaledH / 2, scaledW, scaledH);
+          ctx.translate(originX, originY);
+          ctx.scale(rigScale, rigScale);
+
+          // 1. Back hair (delayed spring)
+          drawWithPivot(
+            RIG_PIVOTS.neck,
+            pose.backHairX,
+            pose.backHairY,
+            pose.backHairAngle,
+            1,
+            1,
+            () => drawRigImg('back_hair'),
+          );
+
+          // 2. Body (breathing)
+          drawWithPivot(RIG_PIVOTS.body, 0, pose.bodyY, 0, 1, pose.bodyScaleY, () =>
+            drawRigImg('body'),
+          );
+
+          // 3-5. Hierarchical Head Group (head_base -> eyes -> mouth)
+          drawWithPivot(RIG_PIVOTS.neck, pose.headX, pose.headY, pose.headAngle, 1, 1, () => {
+            drawRigImg('head_base');
+            drawWithPivot(RIG_PIVOTS.eyes, off.eyes.x, off.eyes.y, 0, 1, pose.eyeScaleY, () =>
+              drawRigImg(pose.eyesKey),
+            );
+            drawWithPivot(
+              RIG_PIVOTS.mouth,
+              off.mouth.x,
+              off.mouth.y,
+              0,
+              pose.mouthScaleX,
+              pose.mouthScaleY,
+              () => drawRigImg(pose.mouthKey),
+            );
+          });
+
+          // 6. Front hair (delayed spring)
+          drawWithPivot(
+            RIG_PIVOTS.neck,
+            pose.frontHairX + off.front_hair.x,
+            pose.frontHairY + off.front_hair.y,
+            pose.frontHairAngle,
+            1,
+            1,
+            () => drawRigImg('front_hair'),
+          );
+
+          // 7. Jockey hat (springy bounce)
+          drawWithPivot(
+            RIG_PIVOTS.neck,
+            pose.hatX + off.hat.x,
+            pose.hatY + off.hat.y,
+            pose.hatAngle,
+            1,
+            1,
+            () => drawRigImg('hat'),
+          );
+
           ctx.restore();
+        } else if (cur.avatarVisible) {
+          const variantSprites = spritesMapRef.current[cur.avatarVariant];
+          const sprite =
+            variantSprites[cur.activeSprite] ?? spritesMapRef.current.full[cur.activeSprite];
+          if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+            const isLandscape = W > H;
+            const isFull = cur.avatarVariant === 'full';
+            const baseH = isFull
+              ? H * 0.78
+              : isLandscape
+                ? H * 0.86
+                : cur.avatarVariant === 'closeup'
+                  ? W * 1.18
+                  : W * 1.12;
+            const baseW = baseH * (sprite.naturalWidth / sprite.naturalHeight);
+            const scaledW = baseW * (cur.scale / 100);
+            const scaledH = baseH * (cur.scale / 100);
+
+            let motionY = 0;
+            let motionRot = 0;
+            if (cur.expressionMode === 'happy') {
+              motionY = -Math.abs(Math.sin(t * Math.PI * 1.75)) * (H * 0.018);
+              motionRot = Math.sin(t * Math.PI * 1.75) * 0.016;
+            } else if (cur.expressionMode === 'thinking') {
+              motionY = Math.sin(t * 1.4) * (H * 0.004);
+              motionRot = Math.sin(t * 1.4) * 0.008;
+            } else {
+              motionY = -Math.sin(t * 1.65) * (H * 0.006);
+            }
+
+            // Talk pop bounce
+            const bounceElapsed = (now - bounceStartRef.current) / 1000;
+            if (bounceElapsed >= 0 && bounceElapsed < 0.28) {
+              motionY -= Math.sin((bounceElapsed / 0.28) * Math.PI) * (H * 0.016);
+            }
+
+            const topY = isFull
+              ? H * 0.2 + (cur.offsetY / 100) * H + motionY
+              : H - scaledH + (cur.offsetY / 100) * H + motionY;
+            const centerX = W / 2;
+
+            ctx.save();
+            ctx.translate(centerX, topY + scaledH / 2);
+            ctx.rotate(motionRot);
+            ctx.drawImage(sprite, -scaledW / 2, -scaledH / 2, scaledW, scaledH);
+            ctx.restore();
+          }
         }
 
         // 3. Top Prediction Telop

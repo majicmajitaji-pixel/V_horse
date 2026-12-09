@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Monitor, Smartphone, Maximize2, X, User, EyeOff } from 'lucide-react';
+import { Monitor, Smartphone, Maximize2, X, User, EyeOff, Layers, Sparkles } from 'lucide-react';
+import { Live2DRigAvatar } from './Live2DRigAvatar';
 import {
+  AVATAR_RIG_PARTS,
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
   AVATAR_VARIANT_SPRITES,
   OVERLAY_FRAMES,
+  RIG_PART_KEYS,
   type AspectRatio,
+  type AvatarRenderMode,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
@@ -14,6 +18,8 @@ import {
   type FlipCard,
   type FullscreenMode,
   type PredictionData,
+  type RigMotionIntensity,
+  type RigPartOffsets,
   type StudioMode,
   type TitleTelopSettings,
 } from '../types';
@@ -27,10 +33,16 @@ interface AvatarStageProps {
   onAspectRatioChange: (ratio: AspectRatio) => void;
   avatarVisible: boolean;
   onToggleAvatarVisible: () => void;
+  avatarRenderMode: AvatarRenderMode;
+  onAvatarRenderModeChange: (mode: AvatarRenderMode) => void;
   expressionMode: ExpressionMode;
   avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
   isTalking: boolean;
+  isBlinking: boolean;
+  volume: number;
+  rigMotionIntensity: RigMotionIntensity;
+  rigPartOffsets: RigPartOffsets;
   scale: number;
   offsetY: number;
   isSliderDragging: boolean;
@@ -56,10 +68,16 @@ export function AvatarStage({
   onAspectRatioChange,
   avatarVisible,
   onToggleAvatarVisible,
+  avatarRenderMode,
+  onAvatarRenderModeChange,
   expressionMode,
   avatarVariant,
   activeSprite,
   isTalking,
+  isBlinking,
+  volume,
+  rigMotionIntensity,
+  rigPartOffsets,
   scale,
   offsetY,
   isSliderDragging,
@@ -86,9 +104,14 @@ export function AvatarStage({
   const enteredAtRef = useRef(0);
 
   const isFullscreen = fullscreenMode !== 'none';
-  const effectiveVariant: AvatarVariant = failedVariants[avatarVariant] ? 'full' : avatarVariant;
+  const effectiveVariant: AvatarVariant =
+    avatarRenderMode === 'live2d'
+      ? 'closeup'
+      : failedVariants[avatarVariant]
+        ? 'full'
+        : avatarVariant;
 
-  // Eagerly preload all 18 sprite images + 2 magical overlay frames so switching never flickers
+  // Eagerly preload all 18 sprites + 12 Live2D rig parts + 2 magical overlay frames
   useEffect(() => {
     const preloaded: HTMLImageElement[] = [];
     AVATAR_VARIANTS.forEach((variant) => {
@@ -97,6 +120,11 @@ export function AvatarStage({
         img.src = AVATAR_VARIANT_SPRITES[variant][key];
         preloaded.push(img);
       });
+    });
+    RIG_PART_KEYS.forEach((key) => {
+      const img = new Image();
+      img.src = AVATAR_RIG_PARTS[key];
+      preloaded.push(img);
     });
     [OVERLAY_FRAMES.channel, OVERLAY_FRAMES.episode].forEach((src) => {
       const img = new Image();
@@ -228,25 +256,50 @@ export function AvatarStage({
     >
       {!isFullscreen && (
         <div className="stage-toolbar">
-          <div className="aspect-toggle" role="group" aria-label="画角切り替え">
-            <button
-              id="btn-aspect-9-16"
-              type="button"
-              className={`aspect-btn ${aspectRatio === '9:16' ? 'is-active' : ''}`}
-              onClick={() => onAspectRatioChange('9:16')}
-            >
-              <Smartphone size={15} />
-              <span>9:16</span>
-            </button>
-            <button
-              id="btn-aspect-16-9"
-              type="button"
-              className={`aspect-btn ${aspectRatio === '16:9' ? 'is-active' : ''}`}
-              onClick={() => onAspectRatioChange('16:9')}
-            >
-              <Monitor size={15} />
-              <span>16:9</span>
-            </button>
+          <div className="stage-toolbar-left">
+            <div className="aspect-toggle" role="group" aria-label="画角切り替え">
+              <button
+                id="btn-aspect-9-16"
+                type="button"
+                className={`aspect-btn ${aspectRatio === '9:16' ? 'is-active' : ''}`}
+                onClick={() => onAspectRatioChange('9:16')}
+              >
+                <Smartphone size={15} />
+                <span>9:16</span>
+              </button>
+              <button
+                id="btn-aspect-16-9"
+                type="button"
+                className={`aspect-btn ${aspectRatio === '16:9' ? 'is-active' : ''}`}
+                onClick={() => onAspectRatioChange('16:9')}
+              >
+                <Monitor size={15} />
+                <span>16:9</span>
+              </button>
+            </div>
+
+            <div className="render-mode-toggle" role="group" aria-label="表示方式切替">
+              <button
+                id="btn-stage-mode-sprite"
+                type="button"
+                className={`render-mode-btn ${avatarRenderMode === 'sprite' ? 'is-active' : ''}`}
+                onClick={() => onAvatarRenderModeChange('sprite')}
+                title="1枚絵差分モード（全身・上半身・顔アップ）"
+              >
+                <Layers size={13} />
+                <span>1枚絵</span>
+              </button>
+              <button
+                id="btn-stage-mode-live2d"
+                type="button"
+                className={`render-mode-btn is-live2d ${avatarRenderMode === 'live2d' ? 'is-active' : ''}`}
+                onClick={() => onAvatarRenderModeChange('live2d')}
+                title="Live2D風レイヤーモード（首傾げ・髪＆帽子の物理揺れ）"
+              >
+                <Sparkles size={13} />
+                <span>Live2D風</span>
+              </button>
+            </div>
           </div>
 
           <div className="stage-toolbar-meta">
@@ -261,8 +314,12 @@ export function AvatarStage({
               {avatarVisible ? <User size={13} /> : <EyeOff size={13} />}
               <span>{avatarVisible ? 'キャラ表示中' : 'キャラ非表示'}</span>
             </button>
-            <span className="sprite-debug-pill" title="現在表示中の差分アセット">
-              {avatarVisible ? debugAssetLabel : 'avatar: hidden'}
+            <span className="sprite-debug-pill" title="現在表示中のアセット">
+              {!avatarVisible
+                ? 'avatar: hidden'
+                : avatarRenderMode === 'live2d'
+                  ? `rig: live2d (${rigMotionIntensity})`
+                  : debugAssetLabel}
             </span>
             <button
               id="btn-recording-mode"
@@ -375,11 +432,12 @@ export function AvatarStage({
             </div>
           )}
 
-          {/* 2.5D Multi-Variant High-Res Avatar Layer (all 3 folders preloaded in DOM for zero-flicker switching) */}
+          {/* 2.5D Avatar Layer: 1-Sheet Sprite Mode OR Live2D-Style Hierarchical Spring Rig Mode */}
           <div
             className={`avatar-anchor variant-${effectiveVariant} ${
               avatarVisible ? '' : 'is-avatar-hidden'
             }`}
+            data-render-mode={avatarRenderMode}
             aria-hidden={!avatarVisible}
           >
             <div
@@ -388,35 +446,46 @@ export function AvatarStage({
                 transform: `translateY(${offsetY}%) scale(${scale / 100})`,
               }}
             >
-              <div className={`avatar-motion-layer variant-${effectiveVariant} ${motionClass}`}>
-                <div
-                  key={bounceTick}
-                  className={`avatar-bounce-layer ${bounceTick > 0 ? 'trigger-talk-pop' : ''}`}
-                >
-                  {AVATAR_VARIANTS.map((variant) =>
-                    AVATAR_SPRITE_KEYS.map((key) => {
-                      const isActive = effectiveVariant === variant && activeSprite === key;
-                      return (
-                        <img
-                          key={`${variant}-${key}`}
-                          src={AVATAR_VARIANT_SPRITES[variant][key]}
-                          alt={`VTuberアバター (${variant}/${key})`}
-                          draggable={false}
-                          decoding="async"
-                          onError={() => {
-                            if (variant !== 'full') {
-                              setFailedVariants((prev) =>
-                                prev[variant] ? prev : { ...prev, [variant]: true },
-                              );
-                            }
-                          }}
-                          className={`avatar-sprite ${isActive ? 'is-active' : ''}`}
-                        />
-                      );
-                    }),
-                  )}
+              {avatarRenderMode === 'live2d' ? (
+                <Live2DRigAvatar
+                  expressionMode={expressionMode}
+                  isTalking={isTalking}
+                  isBlinking={isBlinking}
+                  volume={volume}
+                  intensity={rigMotionIntensity}
+                  offsets={rigPartOffsets}
+                />
+              ) : (
+                <div className={`avatar-motion-layer variant-${effectiveVariant} ${motionClass}`}>
+                  <div
+                    key={bounceTick}
+                    className={`avatar-bounce-layer ${bounceTick > 0 ? 'trigger-talk-pop' : ''}`}
+                  >
+                    {AVATAR_VARIANTS.map((variant) =>
+                      AVATAR_SPRITE_KEYS.map((key) => {
+                        const isActive = effectiveVariant === variant && activeSprite === key;
+                        return (
+                          <img
+                            key={`${variant}-${key}`}
+                            src={AVATAR_VARIANT_SPRITES[variant][key]}
+                            alt={`VTuberアバター (${variant}/${key})`}
+                            draggable={false}
+                            decoding="async"
+                            onError={() => {
+                              if (variant !== 'full') {
+                                setFailedVariants((prev) =>
+                                  prev[variant] ? prev : { ...prev, [variant]: true },
+                                );
+                              }
+                            }}
+                            className={`avatar-sprite ${isActive ? 'is-active' : ''}`}
+                          />
+                        );
+                      }),
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
 

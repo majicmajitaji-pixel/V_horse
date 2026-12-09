@@ -4713,3 +4713,285 @@ input[type='range']::-webkit-slider-thumb {
     flex-wrap: wrap;
   }
 }
+
+/* =========================================================
+   Live2D-Style Hierarchical Spring Rig & Controls
+   ========================================================= */
+.stage-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.render-mode-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+.render-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.14s ease;
+}
+
+.render-mode-btn.is-active {
+  background: var(--turf);
+  color: #ffffff;
+}
+
+.render-mode-btn.is-live2d.is-active {
+  background: linear-gradient(135deg, #ff7aa0 0%, #f29a57 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(255, 122, 160, 0.35);
+}
+
+/* Live2D Rig Stage Container (exact 1:1 matching 1024x1024 rig PNG space) */
+.live2d-rig-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.rig-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.rig-pivot-body {
+  transform-origin: 50% 89.84%;
+}
+
+.rig-pivot-neck {
+  transform-origin: 50% 58.1%;
+}
+
+.rig-pivot-eyes {
+  transform-origin: 50% 39.45%;
+}
+
+.rig-pivot-mouth {
+  transform-origin: 50% 51.27%;
+}
+
+.rig-part-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+.rig-swap-part {
+  opacity: 0;
+  transition: opacity 0.04s linear;
+}
+
+.rig-swap-part.is-active {
+  opacity: 1;
+}
+
+/* Control Panel Live2D Controls */
+.rig-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.rig-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.14s ease;
+}
+
+.rig-mode-btn.is-active {
+  background: var(--turf);
+  color: #ffffff;
+}
+
+.rig-mode-btn.is-live2d.is-active {
+  background: linear-gradient(135deg, #ff7aa0 0%, #f29a57 100%);
+  color: #ffffff;
+}
+
+.rig-controls-box {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 133, 162, 0.06);
+  border: 1px solid rgba(255, 133, 162, 0.24);
+}
+
+.rig-intensity-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rig-sub-label {
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: #ffd3df;
+}
+
+.rig-intensity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.rig-intensity-btn {
+  padding: 6px 4px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.14s ease;
+}
+
+.rig-intensity-btn.is-active {
+  border-color: rgba(255, 133, 162, 0.7);
+  background: rgba(255, 133, 162, 0.24);
+  color: #ffffff;
+}
+
+.rig-offsets-details {
+  border-radius: 8px;
+  background: rgba(14, 20, 17, 0.7);
+  border: 1px solid var(--border-subtle);
+  padding: 6px 9px;
+}
+
+.rig-offsets-details summary {
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rig-offsets-details summary::after {
+  content: '▾';
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.rig-offsets-details[open] summary::after {
+  content: '▴';
+}
+
+.rig-offsets-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.rig-offset-group {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.rig-offset-part-label {
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.rig-offset-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.rig-offset-sliders label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-secondary);
+}
+
+.rig-offset-sliders input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+}
+
+.rig-offset-sliders .mono-val {
+  min-width: 22px;
+  text-align: right;
+  font-size: 0.65rem;
+}
+
+.rig-offsets-reset {
+  align-self: flex-end;
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .render-mode-btn {
+    padding: 5px 8px;
+    font-size: 0.69rem;
+  }
+
+  .rig-offset-sliders {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+}

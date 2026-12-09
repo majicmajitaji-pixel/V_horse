@@ -33,6 +33,7 @@ import { TitleTelopSection } from './TitleTelopSection';
 import type { UseAivisTtsResult } from '../hooks/useAivisTts';
 import {
   CAMERA_PRESETS,
+  type AvatarRenderMode,
   type BackgroundMode,
   type CameraPreset,
   type ChannelTitleSettings,
@@ -42,6 +43,8 @@ import {
   type FlipCard,
   type FlipTheme,
   type PredictionData,
+  type RigMotionIntensity,
+  type RigPartOffsets,
   type StudioMode,
   type TitleTelopSettings,
 } from '../types';
@@ -51,6 +54,13 @@ interface ControlPanelProps {
   onStudioModeChange: (mode: StudioMode) => void;
   avatarVisible: boolean;
   onToggleAvatarVisible: () => void;
+  avatarRenderMode: AvatarRenderMode;
+  onAvatarRenderModeChange: (mode: AvatarRenderMode) => void;
+  rigMotionIntensity: RigMotionIntensity;
+  onRigMotionIntensityChange: (intensity: RigMotionIntensity) => void;
+  rigPartOffsets: RigPartOffsets;
+  onUpdateRigPartOffset: (part: keyof RigPartOffsets, axis: 'x' | 'y', value: number) => void;
+  onResetRigPartOffsets: () => void;
   expressionMode: ExpressionMode;
   onExpressionChange: (mode: ExpressionMode) => void;
   activeCameraPreset: CameraPreset | null;
@@ -117,6 +127,19 @@ interface ControlPanelProps {
 
 const CAMERA_KEYS: CameraPreset[] = ['full', 'upper', 'face'];
 
+const RIG_INTENSITY_OPTIONS: Array<{ value: RigMotionIntensity; label: string }> = [
+  { value: 'subtle', label: '控えめ' },
+  { value: 'normal', label: '標準' },
+  { value: 'lively', label: '活発（アイドル風）' },
+];
+
+const RIG_OFFSET_PARTS: Array<{ key: keyof RigPartOffsets; label: string }> = [
+  { key: 'hat', label: '帽子' },
+  { key: 'front_hair', label: '前髪' },
+  { key: 'eyes', label: '目' },
+  { key: 'mouth', label: '口' },
+];
+
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -128,6 +151,13 @@ export function ControlPanel({
   onStudioModeChange,
   avatarVisible,
   onToggleAvatarVisible,
+  avatarRenderMode,
+  onAvatarRenderModeChange,
+  rigMotionIntensity,
+  onRigMotionIntensityChange,
+  rigPartOffsets,
+  onUpdateRigPartOffset,
+  onResetRigPartOffsets,
   expressionMode,
   onExpressionChange,
   activeCameraPreset,
@@ -388,11 +418,11 @@ export function ControlPanel({
         </section>
       )}
 
-      {/* 1. Camera 3-Angle Presets & Framing */}
+      {/* 1. Avatar Render Mode, 3-Angle Presets & Live2D Rig Controls */}
       <section className="panel-section">
         <div className="section-heading">
           <Camera size={15} />
-          <h2>3画角プリセット・位置</h2>
+          <h2>キャラ表示方式・画角</h2>
           <button
             id="btn-panel-avatar-toggle"
             type="button"
@@ -406,24 +436,122 @@ export function ControlPanel({
           </button>
         </div>
 
-        <div className="camera-preset-grid">
-          {CAMERA_KEYS.map((preset) => {
-            const meta = CAMERA_PRESETS[preset];
-            return (
-              <button
-                key={preset}
-                id={`btn-camera-${preset}`}
-                type="button"
-                className={`camera-preset-btn ${activeCameraPreset === preset ? 'is-active' : ''}`}
-                onClick={() => onSelectCameraPreset(preset)}
-              >
-                <span className="kbd-chip">{meta.keyHint}</span>
-                <span className="camera-title">{meta.label}</span>
-                <span className="camera-sub">{meta.description}</span>
-              </button>
-            );
-          })}
+        {/* Display Mode Switcher: 1-Sheet Sprite vs Live2D-Style Layered Rig */}
+        <div className="rig-mode-switch" role="group" aria-label="表示方式切り替え">
+          <button
+            id="btn-panel-mode-sprite"
+            type="button"
+            className={`rig-mode-btn ${avatarRenderMode === 'sprite' ? 'is-active' : ''}`}
+            onClick={() => onAvatarRenderModeChange('sprite')}
+          >
+            <Layers size={13} />
+            <span>1枚絵モード</span>
+          </button>
+          <button
+            id="btn-panel-mode-live2d"
+            type="button"
+            className={`rig-mode-btn is-live2d ${avatarRenderMode === 'live2d' ? 'is-active' : ''}`}
+            onClick={() => onAvatarRenderModeChange('live2d')}
+          >
+            <Sparkles size={13} />
+            <span>Live2D風レイヤー</span>
+          </button>
         </div>
+
+        {avatarRenderMode === 'live2d' ? (
+          <div className="rig-controls-box">
+            <div className="rig-intensity-block">
+              <span className="rig-sub-label">モーション強さ（物理揺れ・首傾げ）</span>
+              <div className="rig-intensity-grid" role="group" aria-label="モーション強さ">
+                {RIG_INTENSITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    id={`btn-rig-intensity-${opt.value}`}
+                    type="button"
+                    className={`rig-intensity-btn ${rigMotionIntensity === opt.value ? 'is-active' : ''}`}
+                    onClick={() => onRigMotionIntensityChange(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <details id="details-rig-offsets" className="rig-offsets-details">
+              <summary>パーツ位置微調整（帽子・前髪・目・口）</summary>
+              <div className="rig-offsets-body">
+                {RIG_OFFSET_PARTS.map((part) => {
+                  const xy = rigPartOffsets[part.key];
+                  return (
+                    <div key={part.key} className="rig-offset-group">
+                      <span className="rig-offset-part-label">{part.label}</span>
+                      <div className="rig-offset-sliders">
+                        <label>
+                          <span>X</span>
+                          <input
+                            id={`slider-rig-${part.key}-x`}
+                            type="range"
+                            min={-30}
+                            max={30}
+                            step={1}
+                            value={xy.x}
+                            onChange={(e) =>
+                              onUpdateRigPartOffset(part.key, 'x', Number(e.target.value))
+                            }
+                          />
+                          <span className="mono-val">{xy.x}</span>
+                        </label>
+                        <label>
+                          <span>Y</span>
+                          <input
+                            id={`slider-rig-${part.key}-y`}
+                            type="range"
+                            min={-30}
+                            max={30}
+                            step={1}
+                            value={xy.y}
+                            onChange={(e) =>
+                              onUpdateRigPartOffset(part.key, 'y', Number(e.target.value))
+                            }
+                          />
+                          <span className="mono-val">{xy.y}</span>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+                <button
+                  id="btn-rig-offsets-reset"
+                  type="button"
+                  className="btn-link-reset rig-offsets-reset"
+                  onClick={onResetRigPartOffsets}
+                >
+                  <RotateCcw size={12} />
+                  <span>パーツ微調整を0にリセット</span>
+                </button>
+              </div>
+            </details>
+          </div>
+        ) : (
+          <div className="camera-preset-grid">
+            {CAMERA_KEYS.map((preset) => {
+              const meta = CAMERA_PRESETS[preset];
+              return (
+                <button
+                  key={preset}
+                  id={`btn-camera-${preset}`}
+                  type="button"
+                  className={`camera-preset-btn ${activeCameraPreset === preset ? 'is-active' : ''}`}
+                  onClick={() => onSelectCameraPreset(preset)}
+                >
+                  <span className="kbd-chip">{meta.keyHint}</span>
+                  <span className="camera-title">{meta.label}</span>
+                  <span className="camera-sub">{meta.description}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className="slider-block">
           <div className="slider-header">

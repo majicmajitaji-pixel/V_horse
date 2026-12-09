@@ -18,8 +18,10 @@ import {
 import { exportMergedTimelineVideo } from './utils/videoExporter';
 import {
   CAMERA_PRESETS,
+  DEFAULT_RIG_OFFSETS,
   EPISODE_INTRO_DURATION_MS,
   type AspectRatio,
+  type AvatarRenderMode,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
@@ -32,12 +34,44 @@ import {
   type FullscreenMode,
   type MobileMainTab,
   type PredictionData,
+  type RigMotionIntensity,
+  type RigPartOffsets,
   type StudioMode,
   type TimelineClip,
   type TitleTelopSettings,
 } from './types';
 
 const TITLE_TELOPS_STORAGE_KEY = 'vhorse_title_telops_v1';
+const RIG_SETTINGS_STORAGE_KEY = 'vhorse_rig_settings_v1';
+
+interface SavedRigSettings {
+  intensity: RigMotionIntensity;
+  offsets: RigPartOffsets;
+}
+
+function loadInitialRigSettings(): SavedRigSettings {
+  const fallback: SavedRigSettings = {
+    intensity: 'normal',
+    offsets: DEFAULT_RIG_OFFSETS,
+  };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(RIG_SETTINGS_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<SavedRigSettings>;
+    return {
+      intensity: parsed.intensity ?? 'normal',
+      offsets: {
+        hat: { ...DEFAULT_RIG_OFFSETS.hat, ...(parsed.offsets?.hat ?? {}) },
+        front_hair: { ...DEFAULT_RIG_OFFSETS.front_hair, ...(parsed.offsets?.front_hair ?? {}) },
+        eyes: { ...DEFAULT_RIG_OFFSETS.eyes, ...(parsed.offsets?.eyes ?? {}) },
+        mouth: { ...DEFAULT_RIG_OFFSETS.mouth, ...(parsed.offsets?.mouth ?? {}) },
+      },
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 const DEFAULT_TITLE_TELOPS: TitleTelopSettings = {
   channel: {
@@ -125,6 +159,12 @@ export default function App() {
   const [studioMode, setStudioMode] = useState<StudioMode>('live');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
   const [avatarVisible, setAvatarVisible] = useState<boolean>(true);
+  const [avatarRenderMode, setAvatarRenderMode] = useState<AvatarRenderMode>('sprite');
+  const initialRig = useMemo(loadInitialRigSettings, []);
+  const [rigMotionIntensity, setRigMotionIntensity] = useState<RigMotionIntensity>(
+    initialRig.intensity,
+  );
+  const [rigPartOffsets, setRigPartOffsets] = useState<RigPartOffsets>(initialRig.offsets);
   const [expressionMode, setExpressionMode] = useState<ExpressionMode>('normal');
   const [threshold, setThreshold] = useState<number>(18);
 
@@ -316,6 +356,49 @@ export default function App() {
     }, EPISODE_INTRO_DURATION_MS);
   }, []);
 
+  // Persist Live2D rig intensity & part offsets to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        RIG_SETTINGS_STORAGE_KEY,
+        JSON.stringify({ intensity: rigMotionIntensity, offsets: rigPartOffsets }),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [rigMotionIntensity, rigPartOffsets]);
+
+  const handleAvatarRenderModeChange = useCallback(
+    (mode: AvatarRenderMode) => {
+      setAvatarRenderMode(mode);
+      if (mode === 'live2d') {
+        setScale(100);
+        setOffsetY(0);
+      } else {
+        const preset = activeCameraPreset ?? 'full';
+        const cfg = CAMERA_PRESETS[preset];
+        setAvatarVariant(cfg.variant);
+        setScale(cfg.framing.scale);
+        setOffsetY(cfg.framing.offsetY);
+      }
+    },
+    [activeCameraPreset],
+  );
+
+  const handleUpdateRigPartOffset = useCallback(
+    (part: keyof RigPartOffsets, axis: 'x' | 'y', value: number) => {
+      setRigPartOffsets((prev) => ({
+        ...prev,
+        [part]: { ...prev[part], [axis]: value },
+      }));
+    },
+    [],
+  );
+
+  const handleResetRigPartOffsets = useCallback(() => {
+    setRigPartOffsets(DEFAULT_RIG_OFFSETS);
+  }, []);
+
   const {
     isSupported: isVideoRecordSupported,
     isRecordingVideo,
@@ -332,10 +415,15 @@ export default function App() {
       customBgUrl,
       customImageFit,
       avatarVisible,
+      avatarRenderMode,
       avatarVariant,
       activeSprite,
       expressionMode,
       isTalking,
+      isBlinking,
+      volume,
+      rigMotionIntensity,
+      rigPartOffsets,
       scale,
       offsetY,
       prediction,
@@ -887,10 +975,16 @@ export default function App() {
           onAspectRatioChange={setAspectRatio}
           avatarVisible={avatarVisible}
           onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
+          avatarRenderMode={avatarRenderMode}
+          onAvatarRenderModeChange={handleAvatarRenderModeChange}
           expressionMode={expressionMode}
           avatarVariant={avatarVariant}
           activeSprite={activeSprite}
           isTalking={isTalking}
+          isBlinking={isBlinking}
+          volume={volume}
+          rigMotionIntensity={rigMotionIntensity}
+          rigPartOffsets={rigPartOffsets}
           scale={scale}
           offsetY={offsetY}
           isSliderDragging={isSliderDragging}
@@ -916,6 +1010,13 @@ export default function App() {
             onStudioModeChange={setStudioMode}
             avatarVisible={avatarVisible}
             onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
+            avatarRenderMode={avatarRenderMode}
+            onAvatarRenderModeChange={handleAvatarRenderModeChange}
+            rigMotionIntensity={rigMotionIntensity}
+            onRigMotionIntensityChange={setRigMotionIntensity}
+            rigPartOffsets={rigPartOffsets}
+            onUpdateRigPartOffset={handleUpdateRigPartOffset}
+            onResetRigPartOffsets={handleResetRigPartOffsets}
             expressionMode={expressionMode}
             onExpressionChange={setExpressionMode}
             activeCameraPreset={activeCameraPreset}
