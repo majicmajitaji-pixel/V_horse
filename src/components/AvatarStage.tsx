@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Monitor, Smartphone, Maximize2 } from 'lucide-react';
+import { Monitor, Smartphone, Maximize2, X } from 'lucide-react';
 import {
   AVATAR_SPRITES,
   type AspectRatio,
@@ -7,49 +7,75 @@ import {
   type BackgroundMode,
   type CustomImageFit,
   type ExpressionMode,
+  type FlipCard,
+  type FullscreenMode,
   type PredictionData,
+  type StudioMode,
 } from '../types';
 
+export type FlipAnimDir = 'enter' | 'next' | 'prev';
+
 interface AvatarStageProps {
+  studioMode: StudioMode;
   aspectRatio: AspectRatio;
   onAspectRatioChange: (ratio: AspectRatio) => void;
   expressionMode: ExpressionMode;
+  activeSprite: AvatarSpriteKey;
   isTalking: boolean;
-  isBlinking: boolean;
   scale: number;
   offsetY: number;
+  isSliderDragging: boolean;
   backgroundMode: BackgroundMode;
   customBgUrl: string | null;
   customImageFit: CustomImageFit;
   prediction: PredictionData;
-  recordingMode: boolean;
-  onEnterRecordingMode: () => void;
-  onExitRecordingMode: () => void;
+  flipVisible: boolean;
+  activeFlip: FlipCard | null;
+  flipAnimKey: number;
+  flipAnimDir: FlipAnimDir;
+  fullscreenMode: FullscreenMode;
+  onEnterFullscreen: (mode: 'obs' | 'video') => void;
+  onExitFullscreen: () => void;
 }
 
 const SPRITE_KEYS = Object.keys(AVATAR_SPRITES) as AvatarSpriteKey[];
 
 export function AvatarStage({
+  studioMode,
   aspectRatio,
   onAspectRatioChange,
   expressionMode,
+  activeSprite,
   isTalking,
-  isBlinking,
   scale,
   offsetY,
+  isSliderDragging,
   backgroundMode,
   customBgUrl,
   customImageFit,
   prediction,
-  recordingMode,
-  onEnterRecordingMode,
-  onExitRecordingMode,
+  flipVisible,
+  activeFlip,
+  flipAnimKey,
+  flipAnimDir,
+  fullscreenMode,
+  onEnterFullscreen,
+  onExitFullscreen,
 }: AvatarStageProps) {
   const [bounceTick, setBounceTick] = useState(0);
-  const [showExitHint, setShowExitHint] = useState(false);
   const prevTalkingRef = useRef(false);
   const lastBounceAtRef = useRef(0);
-  const enteredRecordingAtRef = useRef(0);
+  const lastTapAtRef = useRef(0);
+  const enteredAtRef = useRef(0);
+
+  const isFullscreen = fullscreenMode !== 'none';
+
+  useEffect(() => {
+    if (isFullscreen) {
+      enteredAtRef.current = performance.now();
+      lastTapAtRef.current = 0;
+    }
+  }, [isFullscreen]);
 
   // Trigger a cute pop bounce when speech begins in normal mode
   useEffect(() => {
@@ -65,33 +91,19 @@ export function AvatarStage({
     }
   }, [isTalking, expressionMode]);
 
-  // Show a brief auto-hiding tap-to-exit hint right after entering recording mode
-  useEffect(() => {
-    if (!recordingMode) {
-      setShowExitHint(false);
-      return;
+  // Double-tap anywhere on the fullscreen stage to exit cleanly
+  const handleFullscreenTap = () => {
+    if (!isFullscreen) return;
+    const now = performance.now();
+    if (now - enteredAtRef.current < 260) return;
+
+    if (now - lastTapAtRef.current <= 340) {
+      lastTapAtRef.current = 0;
+      onExitFullscreen();
+    } else {
+      lastTapAtRef.current = now;
     }
-    enteredRecordingAtRef.current = performance.now();
-    setShowExitHint(true);
-    const timer = window.setTimeout(() => {
-      setShowExitHint(false);
-    }, 2200);
-    return () => window.clearTimeout(timer);
-  }, [recordingMode]);
-
-  const handleStageTapToExit = () => {
-    if (!recordingMode) return;
-    // Ignore accidental click bleed immediately after tapping the enter button
-    if (performance.now() - enteredRecordingAtRef.current < 260) return;
-    onExitRecordingMode();
   };
-
-  const activeSprite: AvatarSpriteKey = (() => {
-    if (expressionMode === 'happy') return 'happy_open';
-    if (expressionMode === 'thinking') return 'thinking_closed';
-    if (isBlinking) return isTalking ? 'blink_open' : 'blink_closed';
-    return isTalking ? 'neutral_open' : 'neutral_closed';
-  })();
 
   const hasPredictions =
     prediction.honmei.trim() !== '' ||
@@ -100,10 +112,11 @@ export function AvatarStage({
     prediction.raceName.trim() !== '';
 
   const showTelop = prediction.visible && hasPredictions;
+  const showFlip = flipVisible && activeFlip !== null;
 
   const stageBgClass =
     backgroundMode === 'transparent'
-      ? recordingMode
+      ? isFullscreen
         ? 'bg-obs-transparent'
         : 'bg-transparent-preview'
       : `bg-mode-${backgroundMode}`;
@@ -115,15 +128,20 @@ export function AvatarStage({
         ? 'motion-thinking'
         : 'motion-idle';
 
+  const flipAnimClass =
+    flipAnimDir === 'next'
+      ? 'flip-anim-next'
+      : flipAnimDir === 'prev'
+        ? 'flip-anim-prev'
+        : 'flip-anim-enter';
+
   return (
     <section
-      className={`stage-workspace ${recordingMode ? 'is-recording' : ''}`}
+      className={`stage-workspace ${isFullscreen ? `is-fullscreen is-fs-${fullscreenMode}` : ''}`}
       aria-label="VTuber収録ステージ"
-      onClick={recordingMode ? handleStageTapToExit : undefined}
-      role={recordingMode ? 'button' : undefined}
-      tabIndex={recordingMode ? 0 : undefined}
+      onClick={isFullscreen ? handleFullscreenTap : undefined}
     >
-      {!recordingMode && (
+      {!isFullscreen && (
         <div className="stage-toolbar">
           <div className="aspect-toggle" role="group" aria-label="画角切り替え">
             <button
@@ -153,34 +171,46 @@ export function AvatarStage({
             <button
               id="btn-recording-mode"
               type="button"
-              className="btn-record-mode"
+              className={`btn-record-mode ${studioMode === 'video' ? 'is-video-accent' : ''}`}
               onClick={(e) => {
                 e.stopPropagation();
-                onEnterRecordingMode();
+                onEnterFullscreen(studioMode === 'video' ? 'video' : 'obs');
               }}
-              title="UIを隠してステージだけを全画面表示（画面タップまたはEscで解除）"
+              title="UIを隠してクリーンな全画面表示（ダブルタップ・右上×・Escで解除）"
             >
               <Maximize2 size={14} />
-              <span>収録モード</span>
+              <span>{studioMode === 'video' ? '全画面で収録' : '収録表示'}</span>
             </button>
           </div>
         </div>
       )}
 
-      {recordingMode && showExitHint && (
-        <div className="recording-exit-toast" aria-live="polite">
-          画面タップ（または Esc）で収録モードを解除
-        </div>
+      {isFullscreen && (
+        <button
+          id="btn-exit-fullscreen"
+          type="button"
+          className="fs-exit-close-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            onExitFullscreen();
+          }}
+          aria-label="全画面を解除"
+          title="通常画面に戻る（画面ダブルタップ / Esc でも解除可能）"
+        >
+          <X size={16} />
+        </button>
       )}
 
       <div className="stage-viewport">
         <div
           id="vtuber-stage-canvas"
           className={`stage-canvas ratio-${aspectRatio === '9:16' ? '9-16' : '16-9'} ${stageBgClass}`}
+          data-studio-mode={studioMode}
           data-expression={expressionMode}
           data-sprite={activeSprite}
           data-bg-mode={backgroundMode}
-          data-recording={recordingMode ? 'true' : 'false'}
+          data-recording={isFullscreen ? 'true' : 'false'}
+          data-fullscreen-mode={fullscreenMode}
         >
           {/* Custom uploaded background (e.g., race card / 出馬表) */}
           {backgroundMode === 'custom' && customBgUrl && (
@@ -191,7 +221,8 @@ export function AvatarStage({
             />
           )}
 
-          {backgroundMode === 'custom' && !customBgUrl && (
+          {/* Never render placeholder helper text during fullscreen recording */}
+          {backgroundMode === 'custom' && !customBgUrl && !isFullscreen && (
             <div className="stage-custom-placeholder">
               <span>操作パネルから出馬表などの背景画像をアップロードしてください</span>
             </div>
@@ -249,12 +280,12 @@ export function AvatarStage({
             </div>
           )}
 
-          {/* 2.5D Avatar Layer */}
+          {/* 2.5D Full-Body Avatar Layer */}
           <div className="avatar-anchor">
             <div
-              className="avatar-transform-layer"
+              className={`avatar-transform-layer ${isSliderDragging ? 'is-dragging' : ''}`}
               style={{
-                transform: `translateY(${offsetY}px) scale(${scale / 100})`,
+                transform: `translateY(${offsetY}%) scale(${scale / 100})`,
               }}
             >
               <div className={`avatar-motion-layer ${motionClass}`}>
@@ -275,6 +306,29 @@ export function AvatarStage({
               </div>
             </div>
           </div>
+
+          {/* TV Variety Style Flip Board Overlay */}
+          {showFlip && activeFlip && (
+            <div
+              id="tv-flip-board-container"
+              className={`tv-flip-stage-wrap ${aspectRatio === '16:9' ? 'is-landscape' : ''}`}
+            >
+              <div
+                key={`${activeFlip.id}-${flipAnimKey}`}
+                className={`tv-flip-board theme-${activeFlip.theme} ${flipAnimClass}`}
+              >
+                <div className="tv-flip-ribbon">
+                  <span>{activeFlip.ribbon.trim() || '注目ポイント！'}</span>
+                </div>
+                <div className="tv-flip-inner">
+                  <p className="tv-flip-body">
+                    {activeFlip.body.trim() || 'フリップ本文を入力してください'}
+                  </p>
+                </div>
+                <div className="tv-flip-corner" aria-hidden="true" />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </section>

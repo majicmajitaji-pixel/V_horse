@@ -14,17 +14,43 @@ import {
   Sliders,
   Trophy,
   Layers,
+  Video,
+  Tv,
+  Maximize2,
+  Circle,
+  Square,
+  Download,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Camera,
+  FileText,
 } from 'lucide-react';
-import type {
-  BackgroundMode,
-  CustomImageFit,
-  ExpressionMode,
-  PredictionData,
+import {
+  CAMERA_PRESETS,
+  type BackgroundMode,
+  type CameraPreset,
+  type CustomImageFit,
+  type ExpressionMode,
+  type FlipCard,
+  type FlipTheme,
+  type PredictionData,
+  type StudioMode,
 } from '../types';
 
 interface ControlPanelProps {
+  studioMode: StudioMode;
+  onStudioModeChange: (mode: StudioMode) => void;
   expressionMode: ExpressionMode;
   onExpressionChange: (mode: ExpressionMode) => void;
+  activeCameraPreset: CameraPreset | null;
+  onSelectCameraPreset: (preset: CameraPreset) => void;
+  scale: number;
+  offsetY: number;
+  onScaleChange: (value: number) => void;
+  onOffsetYChange: (value: number) => void;
+  onSliderDragChange: (dragging: boolean) => void;
+  onResetTransform: () => void;
   isMicActive: boolean;
   isDemoTalking: boolean;
   isTalking: boolean;
@@ -36,11 +62,6 @@ interface ControlPanelProps {
   onToggleDemoTalk: () => void;
   onHoldTestTalking: (active: boolean) => void;
   onThresholdChange: (value: number) => void;
-  scale: number;
-  offsetY: number;
-  onScaleChange: (value: number) => void;
-  onOffsetYChange: (value: number) => void;
-  onResetTransform: () => void;
   backgroundMode: BackgroundMode;
   onBackgroundModeChange: (mode: BackgroundMode) => void;
   customBgName: string | null;
@@ -49,13 +70,51 @@ interface ControlPanelProps {
   onClearCustomBg: () => void;
   onCustomImageFitChange: (fit: CustomImageFit) => void;
   onEnableObsCleanTransparent: () => void;
+  onEnterVideoFullscreen: () => void;
   prediction: PredictionData;
   onPredictionChange: (next: PredictionData) => void;
+  // Flip board props
+  flipVisible: boolean;
+  onToggleFlipVisible: () => void;
+  flips: FlipCard[];
+  activeFlipIndex: number;
+  onPrevFlip: () => void;
+  onNextFlip: () => void;
+  onAddFlip: () => void;
+  onDeleteCurrentFlip: () => void;
+  onUpdateCurrentFlip: (patch: Partial<Pick<FlipCard, 'ribbon' | 'body' | 'theme'>>) => void;
+  // Direct video recording props
+  isVideoRecordSupported: boolean;
+  isRecordingVideo: boolean;
+  recordedElapsedSec: number;
+  recorderError: string | null;
+  lastRecordedUrl: string | null;
+  lastRecordedExt: string;
+  onStartVideoRecording: () => void;
+  onStopVideoRecording: () => void;
+}
+
+const CAMERA_KEYS: CameraPreset[] = ['full', 'upper', 'face'];
+
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export function ControlPanel({
+  studioMode,
+  onStudioModeChange,
   expressionMode,
   onExpressionChange,
+  activeCameraPreset,
+  onSelectCameraPreset,
+  scale,
+  offsetY,
+  onScaleChange,
+  onOffsetYChange,
+  onSliderDragChange,
+  onResetTransform,
   isMicActive,
   isDemoTalking,
   isTalking,
@@ -67,11 +126,6 @@ export function ControlPanel({
   onToggleDemoTalk,
   onHoldTestTalking,
   onThresholdChange,
-  scale,
-  offsetY,
-  onScaleChange,
-  onOffsetYChange,
-  onResetTransform,
   backgroundMode,
   onBackgroundModeChange,
   customBgName,
@@ -80,10 +134,29 @@ export function ControlPanel({
   onClearCustomBg,
   onCustomImageFitChange,
   onEnableObsCleanTransparent,
+  onEnterVideoFullscreen,
   prediction,
   onPredictionChange,
+  flipVisible,
+  onToggleFlipVisible,
+  flips,
+  activeFlipIndex,
+  onPrevFlip,
+  onNextFlip,
+  onAddFlip,
+  onDeleteCurrentFlip,
+  onUpdateCurrentFlip,
+  isVideoRecordSupported,
+  isRecordingVideo,
+  recordedElapsedSec,
+  recorderError,
+  lastRecordedUrl,
+  lastRecordedExt,
+  onStartVideoRecording,
+  onStopVideoRecording,
 }: ControlPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const currentFlip = flips[activeFlipIndex] ?? null;
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -95,7 +168,204 @@ export function ControlPanel({
 
   return (
     <aside className="control-panel" aria-label="収録コントロールパネル">
-      {/* 1. Expression Modes */}
+      {/* 0. Studio Mode Switcher */}
+      <div className="studio-mode-tabs" role="tablist" aria-label="スタジオモード切替">
+        <button
+          id="btn-studio-live"
+          type="button"
+          role="tab"
+          aria-selected={studioMode === 'live'}
+          className={`mode-tab-btn ${studioMode === 'live' ? 'is-active' : ''}`}
+          onClick={() => onStudioModeChange('live')}
+        >
+          <Tv size={15} />
+          <span>通常 / OBS配信</span>
+        </button>
+        <button
+          id="btn-studio-video"
+          type="button"
+          role="tab"
+          aria-selected={studioMode === 'video'}
+          className={`mode-tab-btn mode-tab-video ${studioMode === 'video' ? 'is-active' : ''}`}
+          onClick={() => onStudioModeChange('video')}
+        >
+          <Video size={15} />
+          <span>動画収録モード</span>
+        </button>
+      </div>
+
+      {/* Video Recording Mode Dedicated Quick Panel */}
+      {studioMode === 'video' && (
+        <section className="panel-section panel-video-studio" aria-label="ショート動画素材収録">
+          <div className="section-heading">
+            <Video size={15} />
+            <h2>ショート動画 素材収録</h2>
+            {isRecordingVideo && (
+              <span className="rec-timer-badge">
+                <span className="rec-dot" />
+                REC {formatDuration(recordedElapsedSec)}
+              </span>
+            )}
+          </div>
+
+          <div className="video-studio-actions">
+            <button
+              id="btn-video-clean-fullscreen"
+              type="button"
+              className="btn-video-clean"
+              onClick={onEnterVideoFullscreen}
+            >
+              <Maximize2 size={15} />
+              <span>全画面収録</span>
+            </button>
+
+            <button
+              id="btn-direct-video-record"
+              type="button"
+              className={`btn-video-rec ${isRecordingVideo ? 'is-recording' : ''}`}
+              onClick={isRecordingVideo ? onStopVideoRecording : onStartVideoRecording}
+              disabled={!isVideoRecordSupported && !isRecordingVideo}
+              title={
+                isVideoRecordSupported
+                  ? 'キャンバス映像＋マイク音声をブラウザで直接録画して保存'
+                  : 'このブラウザは直接録画に非対応です（スマホ画面収録をご利用ください）'
+              }
+            >
+              {isRecordingVideo ? <Square size={14} /> : <Circle size={14} />}
+              <span>{isRecordingVideo ? '録画停止・保存' : 'ブラウザ直接録画'}</span>
+            </button>
+          </div>
+
+          {recorderError && (
+            <p className="mic-error" role="alert">
+              {recorderError}
+            </p>
+          )}
+
+          {lastRecordedUrl && !isRecordingVideo && (
+            <a
+              href={lastRecordedUrl}
+              download={`v-horse-recording.${lastRecordedExt}`}
+              className="download-rec-link"
+            >
+              <Download size={14} />
+              <span>直前の録画データを再ダウンロード (.{lastRecordedExt})</span>
+            </a>
+          )}
+
+          {/* Layer Independent ON/OFF Quick Toggles */}
+          <div className="layer-quick-bar">
+            <span className="layer-quick-label">レイヤー表示</span>
+            <button
+              id="btn-quick-telop-toggle"
+              type="button"
+              className={`layer-pill ${prediction.visible ? 'is-on' : ''}`}
+              onClick={() =>
+                onPredictionChange({ ...prediction, visible: !prediction.visible })
+              }
+              aria-pressed={prediction.visible}
+            >
+              {prediction.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+              <span>予想ボード</span>
+            </button>
+            <button
+              id="btn-quick-flip-toggle"
+              type="button"
+              className={`layer-pill ${flipVisible ? 'is-on' : ''}`}
+              onClick={onToggleFlipVisible}
+              aria-pressed={flipVisible}
+            >
+              {flipVisible ? <Eye size={13} /> : <EyeOff size={13} />}
+              <span>フリップ</span>
+            </button>
+          </div>
+
+          <p className="video-studio-note">
+            クリーン全画面では案内文字を一切表示せず収録できます（ダブルタップ・右上×・Escで解除）。
+          </p>
+        </section>
+      )}
+
+      {/* 1. Camera 3-Angle Presets & Framing */}
+      <section className="panel-section">
+        <div className="section-heading">
+          <Camera size={15} />
+          <h2>3画角プリセット・位置</h2>
+          <span className="section-hint">キー Q / W / E</span>
+        </div>
+
+        <div className="camera-preset-grid">
+          {CAMERA_KEYS.map((preset) => {
+            const meta = CAMERA_PRESETS[preset];
+            return (
+              <button
+                key={preset}
+                id={`btn-camera-${preset}`}
+                type="button"
+                className={`camera-preset-btn ${activeCameraPreset === preset ? 'is-active' : ''}`}
+                onClick={() => onSelectCameraPreset(preset)}
+              >
+                <span className="kbd-chip">{meta.keyHint}</span>
+                <span className="camera-title">{meta.label}</span>
+                <span className="camera-sub">{meta.description}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="slider-block">
+          <div className="slider-header">
+            <label htmlFor="slider-scale">
+              <Sliders size={12} className="inline-icon" /> 大きさ（ズーム）
+            </label>
+            <div className="slider-right-group">
+              <span className="mono-val">{scale}%</span>
+              <button
+                id="btn-reset-transform"
+                type="button"
+                className="btn-link-reset"
+                onClick={onResetTransform}
+              >
+                <RotateCcw size={12} />
+                <span>全身に戻す</span>
+              </button>
+            </div>
+          </div>
+          <input
+            id="slider-scale"
+            type="range"
+            min={55}
+            max={340}
+            step={1}
+            value={scale}
+            onPointerDown={() => onSliderDragChange(true)}
+            onPointerUp={() => onSliderDragChange(false)}
+            onPointerCancel={() => onSliderDragChange(false)}
+            onChange={(e) => onScaleChange(Number(e.target.value))}
+          />
+        </div>
+
+        <div className="slider-block">
+          <div className="slider-header">
+            <label htmlFor="slider-offset-y">上下位置</label>
+            <span className="mono-val">{offsetY > 0 ? `+${offsetY}` : offsetY}%</span>
+          </div>
+          <input
+            id="slider-offset-y"
+            type="range"
+            min={-30}
+            max={50}
+            step={1}
+            value={offsetY}
+            onPointerDown={() => onSliderDragChange(true)}
+            onPointerUp={() => onSliderDragChange(false)}
+            onPointerCancel={() => onSliderDragChange(false)}
+            onChange={(e) => onOffsetYChange(Number(e.target.value))}
+          />
+        </div>
+      </section>
+
+      {/* 2. Expression Modes */}
       <section className="panel-section">
         <div className="section-heading">
           <Sparkles size={15} />
@@ -141,7 +411,7 @@ export function ControlPanel({
         </div>
       </section>
 
-      {/* 2. Microphone & Lip-Sync */}
+      {/* 3. Microphone & Lip-Sync */}
       <section className="panel-section">
         <div className="section-heading">
           <Mic size={15} />
@@ -229,56 +499,128 @@ export function ControlPanel({
         </div>
       </section>
 
-      {/* 3. Character Framing */}
+      {/* 4. TV Variety Flip Board */}
       <section className="panel-section">
         <div className="section-heading">
-          <Sliders size={15} />
-          <h2>キャラクター位置・サイズ</h2>
+          <FileText size={15} />
+          <h2>TV風フリップボード</h2>
           <button
-            id="btn-reset-transform"
+            id="btn-flip-toggle"
             type="button"
-            className="btn-link-reset"
-            onClick={onResetTransform}
+            className={`telop-switch ${flipVisible ? 'is-on' : ''}`}
+            onClick={onToggleFlipVisible}
+            aria-pressed={flipVisible}
           >
-            <RotateCcw size={13} />
-            <span>リセット</span>
+            {flipVisible ? <Eye size={13} /> : <EyeOff size={13} />}
+            <span>{flipVisible ? '表示中' : '非表示'}</span>
           </button>
         </div>
 
-        <div className="slider-block">
-          <div className="slider-header">
-            <label htmlFor="slider-scale">大きさ（ズーム）</label>
-            <span className="mono-val">{scale}%</span>
-          </div>
-          <input
-            id="slider-scale"
-            type="range"
-            min={55}
-            max={175}
-            step={1}
-            value={scale}
-            onChange={(e) => onScaleChange(Number(e.target.value))}
-          />
+        <div className="flip-nav-row">
+          <button
+            id="btn-flip-prev"
+            type="button"
+            className="btn-secondary flip-nav-btn"
+            onClick={onPrevFlip}
+            disabled={flips.length <= 1}
+            title="前のフリップへめくる (←キー)"
+          >
+            <ChevronLeft size={15} />
+            <span>前へ</span>
+          </button>
+
+          <span id="flip-page-indicator" className="flip-page-badge">
+            {flips.length > 0 ? `${activeFlipIndex + 1} / ${flips.length}` : '0 / 0'}
+          </span>
+
+          <button
+            id="btn-flip-next"
+            type="button"
+            className="btn-secondary flip-nav-btn"
+            onClick={onNextFlip}
+            disabled={flips.length <= 1}
+            title="次のフリップへめくる (→キー)"
+          >
+            <span>次へ</span>
+            <ChevronRight size={15} />
+          </button>
+
+          <button
+            id="btn-flip-add"
+            type="button"
+            className="btn-icon-action"
+            onClick={onAddFlip}
+            title="フリップを1枚追加"
+            aria-label="フリップを追加"
+          >
+            <Plus size={15} />
+          </button>
+
+          <button
+            id="btn-flip-delete"
+            type="button"
+            className="btn-icon-danger"
+            onClick={onDeleteCurrentFlip}
+            disabled={flips.length <= 1}
+            title="現在のフリップを削除"
+            aria-label="現在のフリップを削除"
+          >
+            <Trash2 size={14} />
+          </button>
         </div>
 
-        <div className="slider-block">
-          <div className="slider-header">
-            <label htmlFor="slider-offset-y">上下位置</label>
-            <span className="mono-val">{offsetY > 0 ? `+${offsetY}` : offsetY}px</span>
+        {currentFlip && (
+          <div className="flip-editor">
+            <div className="input-row">
+              <label htmlFor="input-flip-ribbon" className="input-tag tag-flip">
+                見出し
+              </label>
+              <input
+                id="input-flip-ribbon"
+                type="text"
+                placeholder="例：今日の本命！"
+                value={currentFlip.ribbon}
+                onChange={(e) => onUpdateCurrentFlip({ ribbon: e.target.value })}
+              />
+            </div>
+
+            <div className="flip-textarea-wrap">
+              <label htmlFor="input-flip-body" className="sr-only">
+                フリップ本文
+              </label>
+              <textarea
+                id="input-flip-body"
+                rows={3}
+                placeholder="フリップに表示するテキスト（改行OK）"
+                value={currentFlip.body}
+                onChange={(e) => onUpdateCurrentFlip({ body: e.target.value })}
+              />
+            </div>
+
+            <div className="flip-theme-row">
+              <span className="flip-theme-label">ボード枠カラー</span>
+              <div className="flip-theme-toggle">
+                {(['turf', 'pink-gold'] as FlipTheme[]).map((theme) => (
+                  <button
+                    key={theme}
+                    id={`btn-flip-theme-${theme}`}
+                    type="button"
+                    className={currentFlip.theme === theme ? 'is-active' : ''}
+                    onClick={() => onUpdateCurrentFlip({ theme })}
+                  >
+                    <span
+                      className={`mini-dot ${theme === 'turf' ? 'dot-turf' : 'dot-pink'}`}
+                    />
+                    {theme === 'turf' ? 'ターフ緑' : 'ピンク×金'}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <input
-            id="slider-offset-y"
-            type="range"
-            min={-220}
-            max={220}
-            step={2}
-            value={offsetY}
-            onChange={(e) => onOffsetYChange(Number(e.target.value))}
-          />
-        </div>
+        )}
       </section>
 
-      {/* 4. Background Mode */}
+      {/* 5. Background Mode (7 Presets including OBS Transparent & Chroma Blue / White / Black) */}
       <section className="panel-section">
         <div className="section-heading">
           <Layers size={15} />
@@ -305,6 +647,33 @@ export function ControlPanel({
             <span>クロマキー緑</span>
           </button>
           <button
+            id="btn-bg-chroma-blue"
+            type="button"
+            className={`bg-choice-btn ${backgroundMode === 'chroma-blue' ? 'is-active' : ''}`}
+            onClick={() => onBackgroundModeChange('chroma-blue')}
+          >
+            <span className="bg-swatch swatch-chroma-blue" />
+            <span>クロマキー青</span>
+          </button>
+          <button
+            id="btn-bg-solid-white"
+            type="button"
+            className={`bg-choice-btn ${backgroundMode === 'solid-white' ? 'is-active' : ''}`}
+            onClick={() => onBackgroundModeChange('solid-white')}
+          >
+            <span className="bg-swatch swatch-white" />
+            <span>単色白</span>
+          </button>
+          <button
+            id="btn-bg-solid-black"
+            type="button"
+            className={`bg-choice-btn ${backgroundMode === 'solid-black' ? 'is-active' : ''}`}
+            onClick={() => onBackgroundModeChange('solid-black')}
+          >
+            <span className="bg-swatch swatch-black" />
+            <span>単色黒</span>
+          </button>
+          <button
             id="btn-bg-custom"
             type="button"
             className={`bg-choice-btn ${backgroundMode === 'custom' ? 'is-active' : ''}`}
@@ -318,7 +687,7 @@ export function ControlPanel({
           <button
             id="btn-bg-transparent"
             type="button"
-            className={`bg-choice-btn ${backgroundMode === 'transparent' ? 'is-active' : ''}`}
+            className={`bg-choice-btn bg-choice-wide ${backgroundMode === 'transparent' ? 'is-active' : ''}`}
             onClick={() => onBackgroundModeChange('transparent')}
           >
             <span className="bg-swatch swatch-transparent" />
@@ -401,11 +770,11 @@ export function ControlPanel({
         )}
       </section>
 
-      {/* 5. Horse Racing Prediction Telop */}
+      {/* 6. Horse Racing Prediction Telop */}
       <section className="panel-section">
         <div className="section-heading">
           <Trophy size={15} />
-          <h2>競馬予想テロップ</h2>
+          <h2>競馬予想ボード</h2>
           <button
             id="btn-telop-toggle"
             type="button"

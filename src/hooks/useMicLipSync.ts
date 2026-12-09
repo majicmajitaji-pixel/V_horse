@@ -6,6 +6,7 @@ interface UseMicLipSyncResult {
   isTalking: boolean;
   volume: number; // 0..100
   error: string | null;
+  micStream: MediaStream | null;
   startMic: () => Promise<void>;
   stopMic: () => void;
   toggleDemoTalk: () => void;
@@ -301,6 +302,7 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
     isTalking,
     volume,
     error,
+    micStream: streamRef.current,
     startMic,
     stopMic,
     toggleDemoTalk,
