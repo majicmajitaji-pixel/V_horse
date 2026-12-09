@@ -18,13 +18,13 @@ import {
 import { exportMergedTimelineVideo } from './utils/videoExporter';
 import {
   CAMERA_PRESETS,
-  DEFAULT_RIG_OFFSETS,
   EPISODE_INTRO_DURATION_MS,
   type AspectRatio,
   type AvatarRenderMode,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
+  type BodyActionMode,
   type CameraPreset,
   type ChannelTitleSettings,
   type CustomImageFit,
@@ -34,42 +34,26 @@ import {
   type FullscreenMode,
   type MobileMainTab,
   type PredictionData,
-  type RigMotionIntensity,
-  type RigPartOffsets,
   type StudioMode,
   type TimelineClip,
   type TitleTelopSettings,
 } from './types';
 
 const TITLE_TELOPS_STORAGE_KEY = 'vhorse_title_telops_v1';
-const RIG_SETTINGS_STORAGE_KEY = 'vhorse_rig_settings_v1';
+const BODY_RIG_STORAGE_KEY = 'vhorse_body_rig_v1';
 
-interface SavedRigSettings {
-  intensity: RigMotionIntensity;
-  offsets: RigPartOffsets;
-}
-
-function loadInitialRigSettings(): SavedRigSettings {
-  const fallback: SavedRigSettings = {
-    intensity: 'normal',
-    offsets: DEFAULT_RIG_OFFSETS,
-  };
-  if (typeof window === 'undefined') return fallback;
+function loadInitialBodyMotionStrength(): number {
+  if (typeof window === 'undefined') return 100;
   try {
-    const raw = window.localStorage.getItem(RIG_SETTINGS_STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<SavedRigSettings>;
-    return {
-      intensity: parsed.intensity ?? 'normal',
-      offsets: {
-        hat: { ...DEFAULT_RIG_OFFSETS.hat, ...(parsed.offsets?.hat ?? {}) },
-        front_hair: { ...DEFAULT_RIG_OFFSETS.front_hair, ...(parsed.offsets?.front_hair ?? {}) },
-        eyes: { ...DEFAULT_RIG_OFFSETS.eyes, ...(parsed.offsets?.eyes ?? {}) },
-        mouth: { ...DEFAULT_RIG_OFFSETS.mouth, ...(parsed.offsets?.mouth ?? {}) },
-      },
-    };
+    const raw = window.localStorage.getItem(BODY_RIG_STORAGE_KEY);
+    if (!raw) return 100;
+    const parsed = JSON.parse(raw) as { motionStrength?: number };
+    if (typeof parsed.motionStrength === 'number' && Number.isFinite(parsed.motionStrength)) {
+      return Math.max(30, Math.min(160, Math.round(parsed.motionStrength)));
+    }
+    return 100;
   } catch {
-    return fallback;
+    return 100;
   }
 }
 
@@ -160,11 +144,10 @@ export default function App() {
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
   const [avatarVisible, setAvatarVisible] = useState<boolean>(true);
   const [avatarRenderMode, setAvatarRenderMode] = useState<AvatarRenderMode>('sprite');
-  const initialRig = useMemo(loadInitialRigSettings, []);
-  const [rigMotionIntensity, setRigMotionIntensity] = useState<RigMotionIntensity>(
-    initialRig.intensity,
+  const [bodyActionMode, setBodyActionMode] = useState<BodyActionMode>('sway');
+  const [bodyMotionStrength, setBodyMotionStrength] = useState<number>(
+    loadInitialBodyMotionStrength,
   );
-  const [rigPartOffsets, setRigPartOffsets] = useState<RigPartOffsets>(initialRig.offsets);
   const [expressionMode, setExpressionMode] = useState<ExpressionMode>('normal');
   const [threshold, setThreshold] = useState<number>(18);
 
@@ -356,24 +339,24 @@ export default function App() {
     }, EPISODE_INTRO_DURATION_MS);
   }, []);
 
-  // Persist Live2D rig intensity & part offsets to localStorage
+  // Persist skeletal body rig motion strength to localStorage
   useEffect(() => {
     try {
       window.localStorage.setItem(
-        RIG_SETTINGS_STORAGE_KEY,
-        JSON.stringify({ intensity: rigMotionIntensity, offsets: rigPartOffsets }),
+        BODY_RIG_STORAGE_KEY,
+        JSON.stringify({ motionStrength: bodyMotionStrength }),
       );
     } catch {
       // Ignore storage errors
     }
-  }, [rigMotionIntensity, rigPartOffsets]);
+  }, [bodyMotionStrength]);
 
   const handleAvatarRenderModeChange = useCallback(
     (mode: AvatarRenderMode) => {
       setAvatarRenderMode(mode);
       if (mode === 'live2d') {
-        setScale(100);
-        setOffsetY(0);
+        setScale(CAMERA_PRESETS.full.framing.scale);
+        setOffsetY(CAMERA_PRESETS.full.framing.offsetY);
       } else {
         const preset = activeCameraPreset ?? 'full';
         const cfg = CAMERA_PRESETS[preset];
@@ -384,20 +367,6 @@ export default function App() {
     },
     [activeCameraPreset],
   );
-
-  const handleUpdateRigPartOffset = useCallback(
-    (part: keyof RigPartOffsets, axis: 'x' | 'y', value: number) => {
-      setRigPartOffsets((prev) => ({
-        ...prev,
-        [part]: { ...prev[part], [axis]: value },
-      }));
-    },
-    [],
-  );
-
-  const handleResetRigPartOffsets = useCallback(() => {
-    setRigPartOffsets(DEFAULT_RIG_OFFSETS);
-  }, []);
 
   const {
     isSupported: isVideoRecordSupported,
@@ -420,10 +389,9 @@ export default function App() {
       activeSprite,
       expressionMode,
       isTalking,
-      isBlinking,
       volume,
-      rigMotionIntensity,
-      rigPartOffsets,
+      bodyActionMode,
+      bodyMotionStrength,
       scale,
       offsetY,
       prediction,
@@ -834,6 +802,14 @@ export default function App() {
         selectCameraPreset('upper');
       } else if (keyLower === 'e') {
         selectCameraPreset('face');
+      } else if (keyLower === 'z' && avatarRenderMode === 'live2d') {
+        setBodyActionMode('sway');
+      } else if (keyLower === 'x' && avatarRenderMode === 'live2d') {
+        setBodyActionMode('appeal');
+      } else if (keyLower === 'c' && avatarRenderMode === 'live2d') {
+        setBodyActionMode('guts');
+      } else if (keyLower === 'v' && avatarRenderMode === 'live2d') {
+        setBodyActionMode('bow');
       } else if (event.key === 'ArrowRight' && flipVisible) {
         handleNextFlip();
       } else if (event.key === 'ArrowLeft' && flipVisible) {
@@ -846,6 +822,7 @@ export default function App() {
   }, [
     fullscreenMode,
     previewState,
+    avatarRenderMode,
     exitFullscreen,
     selectCameraPreset,
     flipVisible,
@@ -981,10 +958,9 @@ export default function App() {
           avatarVariant={avatarVariant}
           activeSprite={activeSprite}
           isTalking={isTalking}
-          isBlinking={isBlinking}
           volume={volume}
-          rigMotionIntensity={rigMotionIntensity}
-          rigPartOffsets={rigPartOffsets}
+          bodyActionMode={bodyActionMode}
+          bodyMotionStrength={bodyMotionStrength}
           scale={scale}
           offsetY={offsetY}
           isSliderDragging={isSliderDragging}
@@ -1012,11 +988,10 @@ export default function App() {
             onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
             avatarRenderMode={avatarRenderMode}
             onAvatarRenderModeChange={handleAvatarRenderModeChange}
-            rigMotionIntensity={rigMotionIntensity}
-            onRigMotionIntensityChange={setRigMotionIntensity}
-            rigPartOffsets={rigPartOffsets}
-            onUpdateRigPartOffset={handleUpdateRigPartOffset}
-            onResetRigPartOffsets={handleResetRigPartOffsets}
+            bodyActionMode={bodyActionMode}
+            onBodyActionModeChange={setBodyActionMode}
+            bodyMotionStrength={bodyMotionStrength}
+            onBodyMotionStrengthChange={setBodyMotionStrength}
             expressionMode={expressionMode}
             onExpressionChange={setExpressionMode}
             activeCameraPreset={activeCameraPreset}

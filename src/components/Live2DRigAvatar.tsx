@@ -1,83 +1,67 @@
 import { useEffect, useRef } from 'react';
 import {
-  AVATAR_RIG_PARTS,
+  AVATAR_BODY_RIG_PARTS,
+  AVATAR_SPRITE_KEYS,
+  type AvatarSpriteKey,
+  type BodyActionMode,
   type ExpressionMode,
-  type RigMotionIntensity,
-  type RigPartOffsets,
 } from '../types';
-import { createRigPhysicsState, stepRigPhysics } from '../utils/live2dRigPhysics';
+import {
+  BODY_RIG_SIZE,
+  createBodyRigPhysicsState,
+  stepBodyRigPhysics,
+} from '../utils/live2dRigPhysics';
 
 interface Live2DRigAvatarProps {
+  actionMode: BodyActionMode;
+  motionStrength: number; // 30..160 (%)
   expressionMode: ExpressionMode;
+  activeSprite: AvatarSpriteKey;
   isTalking: boolean;
-  isBlinking: boolean;
   volume: number;
-  intensity: RigMotionIntensity;
-  offsets: RigPartOffsets;
 }
 
-const EYE_KEYS = ['eyes_open', 'eyes_closed', 'eyes_happy', 'eyes_thinking'] as const;
-const MOUTH_KEYS = ['mouth_closed', 'mouth_open', 'mouth_happy'] as const;
+function pxToPctX(px: number): string {
+  return `${((px / BODY_RIG_SIZE.w) * 100).toFixed(3)}%`;
+}
 
-function pxToPct(px: number): string {
-  return `${(px / 10.24).toFixed(3)}%`;
+function pxToPctY(px: number): string {
+  return `${((px / BODY_RIG_SIZE.h) * 100).toFixed(3)}%`;
 }
 
 export function Live2DRigAvatar({
+  actionMode,
+  motionStrength,
   expressionMode,
+  activeSprite,
   isTalking,
-  isBlinking,
   volume,
-  intensity,
-  offsets,
 }: Live2DRigAvatarProps) {
-  const backHairRef = useRef<HTMLDivElement | null>(null);
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-  const headGroupRef = useRef<HTMLDivElement | null>(null);
-  const eyesRef = useRef<HTMLDivElement | null>(null);
-  const mouthRef = useRef<HTMLDivElement | null>(null);
-  const frontHairRef = useRef<HTMLDivElement | null>(null);
-  const hatRef = useRef<HTMLDivElement | null>(null);
+  const rootBoneRef = useRef<HTMLDivElement | null>(null);
+  const upperBoneRef = useRef<HTMLDivElement | null>(null);
+  const armLeftRef = useRef<HTMLDivElement | null>(null);
+  const armRightRef = useRef<HTMLDivElement | null>(null);
+  const headBoneRef = useRef<HTMLDivElement | null>(null);
 
   const liveInputRef = useRef({
+    actionMode,
+    motionStrength,
     expressionMode,
+    activeSprite,
     isTalking,
-    isBlinking,
     volume,
-    intensity,
-    offsets,
   });
   liveInputRef.current = {
+    actionMode,
+    motionStrength,
     expressionMode,
+    activeSprite,
     isTalking,
-    isBlinking,
     volume,
-    intensity,
-    offsets,
   };
 
-  // Determine active eye & mouth keys cleanly for React visibility class
-  const activeEyesKey =
-    expressionMode === 'happy'
-      ? 'eyes_happy'
-      : expressionMode === 'thinking'
-        ? 'eyes_thinking'
-        : isBlinking
-          ? 'eyes_closed'
-          : 'eyes_open';
-
-  const activeMouthKey =
-    expressionMode === 'happy'
-      ? 'mouth_happy'
-      : expressionMode === 'thinking'
-        ? 'mouth_closed'
-        : isTalking
-          ? 'mouth_open'
-          : 'mouth_closed';
-
-  // Run 60fps spring-damper physics loop writing directly to DOM transforms (zero React re-renders)
   useEffect(() => {
-    const physics = createRigPhysicsState();
+    const physics = createBodyRigPhysicsState();
     let lastNow = performance.now();
     let rafId = 0;
 
@@ -86,59 +70,40 @@ export function Live2DRigAvatar({
       lastNow = now;
 
       const cur = liveInputRef.current;
-      const pose = stepRigPhysics(physics, {
+      const pose = stepBodyRigPhysics(physics, {
         dt,
+        actionMode: cur.actionMode,
+        motionStrength: cur.motionStrength,
         expressionMode: cur.expressionMode,
+        activeSprite: cur.activeSprite,
         isTalking: cur.isTalking,
-        isBlinking: cur.isBlinking,
         volume: cur.volume,
-        intensity: cur.intensity,
       });
 
-      const off = cur.offsets;
-
-      if (backHairRef.current) {
-        backHairRef.current.style.transform = `translate3d(${pxToPct(pose.backHairX)}, ${pxToPct(
-          pose.backHairY,
-        )}, 0) rotate(${pose.backHairAngle.toFixed(3)}deg)`;
+      if (rootBoneRef.current) {
+        rootBoneRef.current.style.transform = `translate3d(${pxToPctX(pose.rootX)}, ${pxToPctY(
+          pose.rootY,
+        )}, 0) rotate(${pose.lowerTilt.toFixed(3)}deg) scaleY(${pose.rootScaleY.toFixed(4)})`;
       }
 
-      if (bodyRef.current) {
-        bodyRef.current.style.transform = `translate3d(0, ${pxToPct(
-          pose.bodyY,
-        )}, 0) scaleY(${pose.bodyScaleY.toFixed(4)})`;
+      if (upperBoneRef.current) {
+        upperBoneRef.current.style.transform = `translate3d(0, ${pxToPctY(
+          pose.torsoY,
+        )}, 0) rotate(${pose.torsoAngle.toFixed(3)}deg) scaleY(${pose.torsoScaleY.toFixed(4)})`;
       }
 
-      if (headGroupRef.current) {
-        headGroupRef.current.style.transform = `translate3d(${pxToPct(pose.headX)}, ${pxToPct(
+      if (armLeftRef.current) {
+        armLeftRef.current.style.transform = `rotate(${pose.armLeftAngle.toFixed(3)}deg)`;
+      }
+
+      if (armRightRef.current) {
+        armRightRef.current.style.transform = `rotate(${pose.armRightAngle.toFixed(3)}deg)`;
+      }
+
+      if (headBoneRef.current) {
+        headBoneRef.current.style.transform = `translate3d(0, ${pxToPctY(
           pose.headY,
         )}, 0) rotate(${pose.headAngle.toFixed(3)}deg)`;
-      }
-
-      if (eyesRef.current) {
-        eyesRef.current.style.transform = `translate3d(${pxToPct(off.eyes.x)}, ${pxToPct(
-          off.eyes.y,
-        )}, 0) scaleY(${pose.eyeScaleY.toFixed(4)})`;
-      }
-
-      if (mouthRef.current) {
-        mouthRef.current.style.transform = `translate3d(${pxToPct(off.mouth.x)}, ${pxToPct(
-          off.mouth.y,
-        )}, 0) scale(${pose.mouthScaleX.toFixed(4)}, ${pose.mouthScaleY.toFixed(4)})`;
-      }
-
-      if (frontHairRef.current) {
-        frontHairRef.current.style.transform = `translate3d(${pxToPct(
-          pose.frontHairX + off.front_hair.x,
-        )}, ${pxToPct(pose.frontHairY + off.front_hair.y)}, 0) rotate(${pose.frontHairAngle.toFixed(
-          3,
-        )}deg)`;
-      }
-
-      if (hatRef.current) {
-        hatRef.current.style.transform = `translate3d(${pxToPct(
-          pose.hatX + off.hat.x,
-        )}, ${pxToPct(pose.hatY + off.hat.y)}, 0) rotate(${pose.hatAngle.toFixed(3)}deg)`;
       }
 
       rafId = requestAnimationFrame(tick);
@@ -148,55 +113,71 @@ export function Live2DRigAvatar({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
+  const activeHeadKey = `head_${activeSprite}` as const;
+
   return (
-    <div className="live2d-rig-root" data-rig-eyes={activeEyesKey} data-rig-mouth={activeMouthKey}>
-      {/* Layer 1: Back Hair (delayed spring trail) */}
-      <div ref={backHairRef} className="rig-layer rig-pivot-neck">
-        <img src={AVATAR_RIG_PARTS.back_hair} alt="" className="rig-part-img" draggable={false} />
-      </div>
+    <div
+      className="live2d-rig-root is-body-rig"
+      data-body-action={actionMode}
+      data-rig-head={activeHeadKey}
+    >
+      {/* Root Bone: Lower Body (Feet Pivot) -> Carries Upper Body Hierarchy */}
+      <div ref={rootBoneRef} className="rig-layer rig-pivot-feet">
+        <img
+          src={AVATAR_BODY_RIG_PARTS.lower_body}
+          alt=""
+          className="rig-part-img"
+          draggable={false}
+        />
 
-      {/* Layer 2: Body (breathing motion) */}
-      <div ref={bodyRef} className="rig-layer rig-pivot-body">
-        <img src={AVATAR_RIG_PARTS.body} alt="" className="rig-part-img" draggable={false} />
-      </div>
-
-      {/* Layer 3-5: Hierarchical Head Group (neck pivot -> head_base + eyes + mouth) */}
-      <div ref={headGroupRef} className="rig-layer rig-pivot-neck">
-        <img src={AVATAR_RIG_PARTS.head_base} alt="" className="rig-part-img" draggable={false} />
-
-        <div ref={eyesRef} className="rig-layer rig-pivot-eyes">
-          {EYE_KEYS.map((key) => (
+        {/* Upper Body Bone (Waist Pivot) -> Carries Arms, Torso & Solid Head */}
+        <div ref={upperBoneRef} className="rig-layer rig-pivot-waist">
+          {/* Character's Left Arm (Viewer's Right, behind torso) */}
+          <div ref={armLeftRef} className="rig-layer rig-pivot-shoulder-left">
             <img
-              key={key}
-              src={AVATAR_RIG_PARTS[key]}
+              src={AVATAR_BODY_RIG_PARTS.arm_left}
               alt=""
-              className={`rig-part-img rig-swap-part ${activeEyesKey === key ? 'is-active' : ''}`}
+              className="rig-part-img"
               draggable={false}
             />
-          ))}
-        </div>
+          </div>
 
-        <div ref={mouthRef} className="rig-layer rig-pivot-mouth">
-          {MOUTH_KEYS.map((key) => (
+          {/* Character's Right Arm (Viewer's Left, behind torso) */}
+          <div ref={armRightRef} className="rig-layer rig-pivot-shoulder-right">
             <img
-              key={key}
-              src={AVATAR_RIG_PARTS[key]}
+              src={AVATAR_BODY_RIG_PARTS.arm_right}
               alt=""
-              className={`rig-part-img rig-swap-part ${activeMouthKey === key ? 'is-active' : ''}`}
+              className="rig-part-img"
               draggable={false}
             />
-          ))}
+          </div>
+
+          {/* Torso (Jacket, Collar, Ribbon, Brooch) */}
+          <img
+            src={AVATAR_BODY_RIG_PARTS.torso}
+            alt=""
+            className="rig-part-img"
+            draggable={false}
+          />
+
+          {/* Solid Unbroken Head Bone (Neck Pivot, 6 Pixel-Exact Expressions) */}
+          <div ref={headBoneRef} className="rig-layer rig-pivot-neck-body">
+            {AVATAR_SPRITE_KEYS.map((spriteKey) => {
+              const partKey = `head_${spriteKey}` as const;
+              return (
+                <img
+                  key={partKey}
+                  src={AVATAR_BODY_RIG_PARTS[partKey]}
+                  alt=""
+                  className={`rig-part-img rig-swap-part ${
+                    activeHeadKey === partKey ? 'is-active' : ''
+                  }`}
+                  draggable={false}
+                />
+              );
+            })}
+          </div>
         </div>
-      </div>
-
-      {/* Layer 6: Front Hair (delayed spring follow-through) */}
-      <div ref={frontHairRef} className="rig-layer rig-pivot-neck">
-        <img src={AVATAR_RIG_PARTS.front_hair} alt="" className="rig-part-img" draggable={false} />
-      </div>
-
-      {/* Layer 7: Jockey Hat (springy crown bounce) */}
-      <div ref={hatRef} className="rig-layer rig-pivot-neck">
-        <img src={AVATAR_RIG_PARTS.hat} alt="" className="rig-part-img" draggable={false} />
       </div>
     </div>
   );

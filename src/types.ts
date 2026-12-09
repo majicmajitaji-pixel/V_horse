@@ -189,68 +189,57 @@ export interface TitleTelopSettings {
 export const EPISODE_INTRO_DURATION_MS = 4000;
 
 export type AvatarRenderMode = 'sprite' | 'live2d';
-export type RigMotionIntensity = 'subtle' | 'normal' | 'lively';
 
-export type RigPartKey =
-  | 'back_hair'
-  | 'body'
-  | 'head_base'
-  | 'eyes_open'
-  | 'eyes_closed'
-  | 'eyes_happy'
-  | 'eyes_thinking'
-  | 'mouth_closed'
-  | 'mouth_open'
-  | 'mouth_happy'
-  | 'front_hair'
-  | 'hat';
+export type BodyActionMode = 'sway' | 'appeal' | 'guts' | 'bow';
 
-export const RIG_PART_KEYS: RigPartKey[] = [
-  'back_hair',
-  'body',
-  'head_base',
-  'eyes_open',
-  'eyes_closed',
-  'eyes_happy',
-  'eyes_thinking',
-  'mouth_closed',
-  'mouth_open',
-  'mouth_happy',
-  'front_hair',
-  'hat',
+export const BODY_ACTION_OPTIONS: Array<{
+  mode: BodyActionMode;
+  label: string;
+  sub: string;
+  keyHint: string;
+}> = [
+  { mode: 'sway', label: '通常ゆらゆら', sub: 'アイドル揺れ＋身振り', keyHint: 'Z' },
+  { mode: 'appeal', label: 'アピール手振り', sub: '腕を上げて元気よく振る', keyHint: 'X' },
+  { mode: 'guts', label: 'ガッツポーズ', sub: '的中！両腕上げジャンプ', keyHint: 'C' },
+  { mode: 'bow', label: 'うなずき / お辞儀', sub: '挨拶・締めカット用', keyHint: 'V' },
 ];
 
-export const AVATAR_RIG_PARTS: Record<RigPartKey, string> = {
-  back_hair: `${BASE_URL}avatar/rig/back_hair.png`,
-  body: `${BASE_URL}avatar/rig/body.png`,
-  head_base: `${BASE_URL}avatar/rig/head_base.png`,
-  eyes_open: `${BASE_URL}avatar/rig/eyes_open.png`,
-  eyes_closed: `${BASE_URL}avatar/rig/eyes_closed.png`,
-  eyes_happy: `${BASE_URL}avatar/rig/eyes_happy.png`,
-  eyes_thinking: `${BASE_URL}avatar/rig/eyes_thinking.png`,
-  mouth_closed: `${BASE_URL}avatar/rig/mouth_closed.png`,
-  mouth_open: `${BASE_URL}avatar/rig/mouth_open.png`,
-  mouth_happy: `${BASE_URL}avatar/rig/mouth_happy.png`,
-  front_hair: `${BASE_URL}avatar/rig/front_hair.png`,
-  hat: `${BASE_URL}avatar/rig/hat.png`,
+export type BodyRigPartKey =
+  | 'lower_body'
+  | 'torso'
+  | 'arm_left'
+  | 'arm_right'
+  | 'head_neutral_closed'
+  | 'head_neutral_open'
+  | 'head_blink_closed'
+  | 'head_blink_open'
+  | 'head_happy_open'
+  | 'head_thinking_closed';
+
+export const BODY_RIG_PART_KEYS: BodyRigPartKey[] = [
+  'lower_body',
+  'torso',
+  'arm_left',
+  'arm_right',
+  'head_neutral_closed',
+  'head_neutral_open',
+  'head_blink_closed',
+  'head_blink_open',
+  'head_happy_open',
+  'head_thinking_closed',
+];
+
+export const AVATAR_BODY_RIG_PARTS: Record<BodyRigPartKey, string> = {
+  lower_body: `${BASE_URL}avatar/body_rig/lower_body.png`,
+  torso: `${BASE_URL}avatar/body_rig/torso.png`,
+  arm_left: `${BASE_URL}avatar/body_rig/arm_left.png`,
+  arm_right: `${BASE_URL}avatar/body_rig/arm_right.png`,
+  head_neutral_closed: `${BASE_URL}avatar/body_rig/head_neutral_closed.png`,
+  head_neutral_open: `${BASE_URL}avatar/body_rig/head_neutral_open.png`,
+  head_blink_closed: `${BASE_URL}avatar/body_rig/head_blink_closed.png`,
+  head_blink_open: `${BASE_URL}avatar/body_rig/head_blink_open.png`,
+  head_happy_open: `${BASE_URL}avatar/body_rig/head_happy_open.png`,
+  head_thinking_closed: `${BASE_URL}avatar/body_rig/head_thinking_closed.png`,
 };
 
-export interface RigOffsetXY {
-  x: number; // px in 1024x1024 rig canvas (-30..30)
-  y: number; // px in 1024x1024 rig canvas (-30..30)
-}
-
-export interface RigPartOffsets {
-  hat: RigOffsetXY;
-  front_hair: RigOffsetXY;
-  eyes: RigOffsetXY;
-  mouth: RigOffsetXY;
-}
-
-export const DEFAULT_RIG_OFFSETS: RigPartOffsets = {
-  hat: { x: 0, y: 0 },
-  front_hair: { x: 0, y: 0 },
-  eyes: { x: 0, y: 0 },
-  mouth: { x: 0, y: 0 },
-};
 

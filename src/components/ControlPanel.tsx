@@ -32,9 +32,11 @@ import { AivisTtsSection } from './AivisTtsSection';
 import { TitleTelopSection } from './TitleTelopSection';
 import type { UseAivisTtsResult } from '../hooks/useAivisTts';
 import {
+  BODY_ACTION_OPTIONS,
   CAMERA_PRESETS,
   type AvatarRenderMode,
   type BackgroundMode,
+  type BodyActionMode,
   type CameraPreset,
   type ChannelTitleSettings,
   type CustomImageFit,
@@ -43,8 +45,6 @@ import {
   type FlipCard,
   type FlipTheme,
   type PredictionData,
-  type RigMotionIntensity,
-  type RigPartOffsets,
   type StudioMode,
   type TitleTelopSettings,
 } from '../types';
@@ -56,11 +56,10 @@ interface ControlPanelProps {
   onToggleAvatarVisible: () => void;
   avatarRenderMode: AvatarRenderMode;
   onAvatarRenderModeChange: (mode: AvatarRenderMode) => void;
-  rigMotionIntensity: RigMotionIntensity;
-  onRigMotionIntensityChange: (intensity: RigMotionIntensity) => void;
-  rigPartOffsets: RigPartOffsets;
-  onUpdateRigPartOffset: (part: keyof RigPartOffsets, axis: 'x' | 'y', value: number) => void;
-  onResetRigPartOffsets: () => void;
+  bodyActionMode: BodyActionMode;
+  onBodyActionModeChange: (mode: BodyActionMode) => void;
+  bodyMotionStrength: number;
+  onBodyMotionStrengthChange: (value: number) => void;
   expressionMode: ExpressionMode;
   onExpressionChange: (mode: ExpressionMode) => void;
   activeCameraPreset: CameraPreset | null;
@@ -127,19 +126,6 @@ interface ControlPanelProps {
 
 const CAMERA_KEYS: CameraPreset[] = ['full', 'upper', 'face'];
 
-const RIG_INTENSITY_OPTIONS: Array<{ value: RigMotionIntensity; label: string }> = [
-  { value: 'subtle', label: '控えめ' },
-  { value: 'normal', label: '標準' },
-  { value: 'lively', label: '活発（アイドル風）' },
-];
-
-const RIG_OFFSET_PARTS: Array<{ key: keyof RigPartOffsets; label: string }> = [
-  { key: 'hat', label: '帽子' },
-  { key: 'front_hair', label: '前髪' },
-  { key: 'eyes', label: '目' },
-  { key: 'mouth', label: '口' },
-];
-
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -153,11 +139,10 @@ export function ControlPanel({
   onToggleAvatarVisible,
   avatarRenderMode,
   onAvatarRenderModeChange,
-  rigMotionIntensity,
-  onRigMotionIntensityChange,
-  rigPartOffsets,
-  onUpdateRigPartOffset,
-  onResetRigPartOffsets,
+  bodyActionMode,
+  onBodyActionModeChange,
+  bodyMotionStrength,
+  onBodyMotionStrengthChange,
   expressionMode,
   onExpressionChange,
   activeCameraPreset,
@@ -461,76 +446,42 @@ export function ControlPanel({
         {avatarRenderMode === 'live2d' ? (
           <div className="rig-controls-box">
             <div className="rig-intensity-block">
-              <span className="rig-sub-label">モーション強さ（物理揺れ・首傾げ）</span>
-              <div className="rig-intensity-grid" role="group" aria-label="モーション強さ">
-                {RIG_INTENSITY_OPTIONS.map((opt) => (
+              <div className="rig-sub-header">
+                <span className="rig-sub-label">体アクション / ポーズ（関節ボーン連動）</span>
+                <span className="section-hint">キー Z / X / C / V</span>
+              </div>
+              <div className="body-action-grid" role="group" aria-label="体アクション選択">
+                {BODY_ACTION_OPTIONS.map((opt) => (
                   <button
-                    key={opt.value}
-                    id={`btn-rig-intensity-${opt.value}`}
+                    key={opt.mode}
+                    id={`btn-body-action-${opt.mode}`}
                     type="button"
-                    className={`rig-intensity-btn ${rigMotionIntensity === opt.value ? 'is-active' : ''}`}
-                    onClick={() => onRigMotionIntensityChange(opt.value)}
+                    className={`body-action-btn ${bodyActionMode === opt.mode ? 'is-active' : ''}`}
+                    onClick={() => onBodyActionModeChange(opt.mode)}
                   >
-                    {opt.label}
+                    <span className="kbd-chip">{opt.keyHint}</span>
+                    <span className="body-action-title">{opt.label}</span>
+                    <span className="body-action-sub">{opt.sub}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <details id="details-rig-offsets" className="rig-offsets-details">
-              <summary>パーツ位置微調整（帽子・前髪・目・口）</summary>
-              <div className="rig-offsets-body">
-                {RIG_OFFSET_PARTS.map((part) => {
-                  const xy = rigPartOffsets[part.key];
-                  return (
-                    <div key={part.key} className="rig-offset-group">
-                      <span className="rig-offset-part-label">{part.label}</span>
-                      <div className="rig-offset-sliders">
-                        <label>
-                          <span>X</span>
-                          <input
-                            id={`slider-rig-${part.key}-x`}
-                            type="range"
-                            min={-30}
-                            max={30}
-                            step={1}
-                            value={xy.x}
-                            onChange={(e) =>
-                              onUpdateRigPartOffset(part.key, 'x', Number(e.target.value))
-                            }
-                          />
-                          <span className="mono-val">{xy.x}</span>
-                        </label>
-                        <label>
-                          <span>Y</span>
-                          <input
-                            id={`slider-rig-${part.key}-y`}
-                            type="range"
-                            min={-30}
-                            max={30}
-                            step={1}
-                            value={xy.y}
-                            onChange={(e) =>
-                              onUpdateRigPartOffset(part.key, 'y', Number(e.target.value))
-                            }
-                          />
-                          <span className="mono-val">{xy.y}</span>
-                        </label>
-                      </div>
-                    </div>
-                  );
-                })}
-                <button
-                  id="btn-rig-offsets-reset"
-                  type="button"
-                  className="btn-link-reset rig-offsets-reset"
-                  onClick={onResetRigPartOffsets}
-                >
-                  <RotateCcw size={12} />
-                  <span>パーツ微調整を0にリセット</span>
-                </button>
+            <div className="slider-block">
+              <div className="slider-header">
+                <label htmlFor="slider-body-motion-strength">モーションの強さ（控えめ〜ダイナミック）</label>
+                <span className="mono-val">{bodyMotionStrength}%</span>
               </div>
-            </details>
+              <input
+                id="slider-body-motion-strength"
+                type="range"
+                min={30}
+                max={160}
+                step={5}
+                value={bodyMotionStrength}
+                onChange={(e) => onBodyMotionStrengthChange(Number(e.target.value))}
+              />
+            </div>
           </div>
         ) : (
           <div className="camera-preset-grid">

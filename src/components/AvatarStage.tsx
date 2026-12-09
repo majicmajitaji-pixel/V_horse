@@ -2,24 +2,23 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Monitor, Smartphone, Maximize2, X, User, EyeOff, Layers, Sparkles } from 'lucide-react';
 import { Live2DRigAvatar } from './Live2DRigAvatar';
 import {
-  AVATAR_RIG_PARTS,
+  AVATAR_BODY_RIG_PARTS,
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
   AVATAR_VARIANT_SPRITES,
+  BODY_RIG_PART_KEYS,
   OVERLAY_FRAMES,
-  RIG_PART_KEYS,
   type AspectRatio,
   type AvatarRenderMode,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
+  type BodyActionMode,
   type CustomImageFit,
   type ExpressionMode,
   type FlipCard,
   type FullscreenMode,
   type PredictionData,
-  type RigMotionIntensity,
-  type RigPartOffsets,
   type StudioMode,
   type TitleTelopSettings,
 } from '../types';
@@ -39,10 +38,9 @@ interface AvatarStageProps {
   avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
   isTalking: boolean;
-  isBlinking: boolean;
   volume: number;
-  rigMotionIntensity: RigMotionIntensity;
-  rigPartOffsets: RigPartOffsets;
+  bodyActionMode: BodyActionMode;
+  bodyMotionStrength: number;
   scale: number;
   offsetY: number;
   isSliderDragging: boolean;
@@ -74,10 +72,9 @@ export function AvatarStage({
   avatarVariant,
   activeSprite,
   isTalking,
-  isBlinking,
   volume,
-  rigMotionIntensity,
-  rigPartOffsets,
+  bodyActionMode,
+  bodyMotionStrength,
   scale,
   offsetY,
   isSliderDragging,
@@ -106,12 +103,12 @@ export function AvatarStage({
   const isFullscreen = fullscreenMode !== 'none';
   const effectiveVariant: AvatarVariant =
     avatarRenderMode === 'live2d'
-      ? 'closeup'
+      ? 'full'
       : failedVariants[avatarVariant]
         ? 'full'
         : avatarVariant;
 
-  // Eagerly preload all 18 sprites + 12 Live2D rig parts + 2 magical overlay frames
+  // Eagerly preload all 18 sprites + 10 skeletal body rig parts + 2 magical overlay frames
   useEffect(() => {
     const preloaded: HTMLImageElement[] = [];
     AVATAR_VARIANTS.forEach((variant) => {
@@ -121,9 +118,9 @@ export function AvatarStage({
         preloaded.push(img);
       });
     });
-    RIG_PART_KEYS.forEach((key) => {
+    BODY_RIG_PART_KEYS.forEach((key) => {
       const img = new Image();
-      img.src = AVATAR_RIG_PARTS[key];
+      img.src = AVATAR_BODY_RIG_PARTS[key];
       preloaded.push(img);
     });
     [OVERLAY_FRAMES.channel, OVERLAY_FRAMES.episode].forEach((src) => {
@@ -318,7 +315,7 @@ export function AvatarStage({
               {!avatarVisible
                 ? 'avatar: hidden'
                 : avatarRenderMode === 'live2d'
-                  ? `rig: live2d (${rigMotionIntensity})`
+                  ? `rig: ${bodyActionMode} (${bodyMotionStrength}%)`
                   : debugAssetLabel}
             </span>
             <button
@@ -448,12 +445,12 @@ export function AvatarStage({
             >
               {avatarRenderMode === 'live2d' ? (
                 <Live2DRigAvatar
+                  actionMode={bodyActionMode}
+                  motionStrength={bodyMotionStrength}
                   expressionMode={expressionMode}
+                  activeSprite={activeSprite}
                   isTalking={isTalking}
-                  isBlinking={isBlinking}
                   volume={volume}
-                  intensity={rigMotionIntensity}
-                  offsets={rigPartOffsets}
                 />
               ) : (
                 <div className={`avatar-motion-layer variant-${effectiveVariant} ${motionClass}`}>

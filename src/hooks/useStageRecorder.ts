@@ -1,30 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AVATAR_RIG_PARTS,
+  AVATAR_BODY_RIG_PARTS,
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
   AVATAR_VARIANT_SPRITES,
+  BODY_RIG_PART_KEYS,
   EPISODE_INTRO_DURATION_MS,
   OVERLAY_FRAMES,
-  RIG_PART_KEYS,
   type AspectRatio,
   type AvatarRenderMode,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
+  type BodyActionMode,
+  type BodyRigPartKey,
   type CustomImageFit,
   type ExpressionMode,
   type FlipCard,
   type PredictionData,
-  type RigMotionIntensity,
-  type RigPartKey,
-  type RigPartOffsets,
   type TitleFontStyle,
   type TitleTelopSettings,
 } from '../types';
 import { pickPreferredVideoMime } from '../utils/videoExporter';
 import { splitMagicalTwoLines } from '../utils/magicalTextFit';
-import { createRigPhysicsState, RIG_PIVOTS, stepRigPhysics } from '../utils/live2dRigPhysics';
+import {
+  BODY_RIG_PIVOTS,
+  BODY_RIG_SIZE,
+  createBodyRigPhysicsState,
+  stepBodyRigPhysics,
+} from '../utils/live2dRigPhysics';
 
 export interface StageRecorderState {
   aspectRatio: AspectRatio;
@@ -37,10 +41,9 @@ export interface StageRecorderState {
   activeSprite: AvatarSpriteKey;
   expressionMode: ExpressionMode;
   isTalking: boolean;
-  isBlinking: boolean;
   volume: number;
-  rigMotionIntensity: RigMotionIntensity;
-  rigPartOffsets: RigPartOffsets;
+  bodyActionMode: BodyActionMode;
+  bodyMotionStrength: number;
   scale: number;
   offsetY: number;
   prediction: PredictionData;
@@ -222,7 +225,7 @@ export function useStageRecorder(
     upper: {},
     closeup: {},
   });
-  const rigPartsMapRef = useRef<Partial<Record<RigPartKey, HTMLImageElement>>>({});
+  const rigPartsMapRef = useRef<Partial<Record<BodyRigPartKey, HTMLImageElement>>>({});
   const overlayFramesRef = useRef<{
     channel: HTMLImageElement | null;
     episode: HTMLImageElement | null;
@@ -236,7 +239,7 @@ export function useStageRecorder(
   const prevTalkingRef = useRef(false);
   const bounceStartRef = useRef(0);
 
-  // Preload all 18 avatar sprites + 12 Live2D rig parts + 2 magical overlay frames
+  // Preload all 18 avatar sprites + 10 skeletal body rig parts + 2 magical overlay frames
   useEffect(() => {
     AVATAR_VARIANTS.forEach((variant) => {
       AVATAR_SPRITE_KEYS.forEach((key) => {
@@ -247,10 +250,10 @@ export function useStageRecorder(
       });
     });
 
-    RIG_PART_KEYS.forEach((key) => {
+    BODY_RIG_PART_KEYS.forEach((key) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = AVATAR_RIG_PARTS[key];
+      img.src = AVATAR_BODY_RIG_PARTS[key];
       rigPartsMapRef.current[key] = img;
     });
 
@@ -336,7 +339,7 @@ export function useStageRecorder(
 
       const startTime = performance.now();
       let lastFrameNow = startTime;
-      const rigPhysics = createRigPhysicsState();
+      const rigPhysics = createBodyRigPhysicsState();
 
       const drawFrame = (now: number) => {
         const cur = stateRef.current;
@@ -399,49 +402,49 @@ export function useStageRecorder(
           ctx.fillRect(0, 0, W, H);
         }
 
-        // 2. Avatar Layer: Live2D-Style 7-Layer Spring Rig OR 1-Sheet Sprite Mode
+        // 2. Avatar Layer: Articulated Skeletal Full-Body Rig OR 1-Sheet Sprite Mode
         if (cur.avatarVisible && cur.avatarRenderMode === 'live2d') {
-          const pose = stepRigPhysics(rigPhysics, {
+          const pose = stepBodyRigPhysics(rigPhysics, {
             dt,
+            actionMode: cur.bodyActionMode,
+            motionStrength: cur.bodyMotionStrength,
             expressionMode: cur.expressionMode,
+            activeSprite: cur.activeSprite,
             isTalking: cur.isTalking,
-            isBlinking: cur.isBlinking,
             volume: cur.volume,
-            intensity: cur.rigMotionIntensity,
           });
 
-          const isLandscape = W > H;
-          const baseSize = isLandscape ? H * 0.86 : W * 1.18;
-          const drawSize = baseSize * (cur.scale / 100);
-          const rigScale = drawSize / 1024;
-          const originX = (W - drawSize) / 2;
-          const originY = H - drawSize + (cur.offsetY / 100) * H;
+          const baseH = H * 0.78;
+          const baseW = baseH * (BODY_RIG_SIZE.w / BODY_RIG_SIZE.h);
+          const drawW = baseW * (cur.scale / 100);
+          const drawH = baseH * (cur.scale / 100);
+          const rigScale = drawH / BODY_RIG_SIZE.h;
+          const originX = (W - drawW) / 2;
+          const originY = H * 0.2 + (cur.offsetY / 100) * H;
           const parts = rigPartsMapRef.current;
-          const off = cur.rigPartOffsets;
 
-          const drawRigImg = (key: RigPartKey) => {
+          const drawRigImg = (key: BodyRigPartKey) => {
             const im = parts[key];
             if (im && im.complete && im.naturalWidth > 0) {
-              ctx.drawImage(im, 0, 0, 1024, 1024);
+              ctx.drawImage(im, 0, 0, BODY_RIG_SIZE.w, BODY_RIG_SIZE.h);
             }
           };
 
-          const drawWithPivot = (
+          const withPivot = (
             pivot: { x: number; y: number },
             tx: number,
             ty: number,
             angleDeg: number,
-            sx: number,
             sy: number,
-            drawFn: () => void,
+            fn: () => void,
           ) => {
             ctx.save();
             ctx.translate(tx, ty);
             ctx.translate(pivot.x, pivot.y);
             if (angleDeg !== 0) ctx.rotate((angleDeg * Math.PI) / 180);
-            if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+            if (sy !== 1) ctx.scale(1, sy);
             ctx.translate(-pivot.x, -pivot.y);
-            drawFn();
+            fn();
             ctx.restore();
           };
 
@@ -449,59 +452,37 @@ export function useStageRecorder(
           ctx.translate(originX, originY);
           ctx.scale(rigScale, rigScale);
 
-          // 1. Back hair (delayed spring)
-          drawWithPivot(
-            RIG_PIVOTS.neck,
-            pose.backHairX,
-            pose.backHairY,
-            pose.backHairAngle,
-            1,
-            1,
-            () => drawRigImg('back_hair'),
-          );
+          // Root Bone (Feet Pivot): Lower Body + Hierarchical Upper Body
+          withPivot(
+            BODY_RIG_PIVOTS.feet,
+            pose.rootX,
+            pose.rootY,
+            pose.lowerTilt,
+            pose.rootScaleY,
+            () => {
+              drawRigImg('lower_body');
 
-          // 2. Body (breathing)
-          drawWithPivot(RIG_PIVOTS.body, 0, pose.bodyY, 0, 1, pose.bodyScaleY, () =>
-            drawRigImg('body'),
-          );
-
-          // 3-5. Hierarchical Head Group (head_base -> eyes -> mouth)
-          drawWithPivot(RIG_PIVOTS.neck, pose.headX, pose.headY, pose.headAngle, 1, 1, () => {
-            drawRigImg('head_base');
-            drawWithPivot(RIG_PIVOTS.eyes, off.eyes.x, off.eyes.y, 0, 1, pose.eyeScaleY, () =>
-              drawRigImg(pose.eyesKey),
-            );
-            drawWithPivot(
-              RIG_PIVOTS.mouth,
-              off.mouth.x,
-              off.mouth.y,
-              0,
-              pose.mouthScaleX,
-              pose.mouthScaleY,
-              () => drawRigImg(pose.mouthKey),
-            );
-          });
-
-          // 6. Front hair (delayed spring)
-          drawWithPivot(
-            RIG_PIVOTS.neck,
-            pose.frontHairX + off.front_hair.x,
-            pose.frontHairY + off.front_hair.y,
-            pose.frontHairAngle,
-            1,
-            1,
-            () => drawRigImg('front_hair'),
-          );
-
-          // 7. Jockey hat (springy bounce)
-          drawWithPivot(
-            RIG_PIVOTS.neck,
-            pose.hatX + off.hat.x,
-            pose.hatY + off.hat.y,
-            pose.hatAngle,
-            1,
-            1,
-            () => drawRigImg('hat'),
+              // Upper Body Bone (Waist Pivot): Arms (behind) -> Torso -> Solid Head
+              withPivot(
+                BODY_RIG_PIVOTS.waist,
+                0,
+                pose.torsoY,
+                pose.torsoAngle,
+                pose.torsoScaleY,
+                () => {
+                  withPivot(BODY_RIG_PIVOTS.shoulderLeft, 0, 0, pose.armLeftAngle, 1, () =>
+                    drawRigImg('arm_left'),
+                  );
+                  withPivot(BODY_RIG_PIVOTS.shoulderRight, 0, 0, pose.armRightAngle, 1, () =>
+                    drawRigImg('arm_right'),
+                  );
+                  drawRigImg('torso');
+                  withPivot(BODY_RIG_PIVOTS.neck, 0, pose.headY, pose.headAngle, 1, () =>
+                    drawRigImg(pose.headKey),
+                  );
+                },
+              );
+            },
           );
 
           ctx.restore();
