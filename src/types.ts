@@ -8,6 +8,8 @@ export type AspectRatio = '9:16' | '16:9';
 
 export type CameraPreset = 'full' | 'upper' | 'face';
 
+export type AvatarVariant = 'full' | 'upper' | 'closeup';
+
 export type BackgroundMode =
   | 'turf'
   | 'chroma'
@@ -36,45 +38,74 @@ export type AvatarSpriteKey =
   | 'happy_open'
   | 'thinking_closed';
 
+export const AVATAR_SPRITE_KEYS: AvatarSpriteKey[] = [
+  'neutral_closed',
+  'neutral_open',
+  'blink_closed',
+  'blink_open',
+  'happy_open',
+  'thinking_closed',
+];
+
+export const AVATAR_VARIANTS: AvatarVariant[] = ['full', 'upper', 'closeup'];
+
 const BASE_URL = import.meta.env.BASE_URL.endsWith('/')
   ? import.meta.env.BASE_URL
   : `${import.meta.env.BASE_URL}/`;
 
-export const AVATAR_SPRITES: Record<AvatarSpriteKey, string> = {
-  neutral_closed: `${BASE_URL}avatar/neutral_closed.png`,
-  neutral_open: `${BASE_URL}avatar/neutral_open.png`,
-  blink_closed: `${BASE_URL}avatar/blink_closed.png`,
-  blink_open: `${BASE_URL}avatar/blink_open.png`,
-  happy_open: `${BASE_URL}avatar/happy_open.png`,
-  thinking_closed: `${BASE_URL}avatar/thinking_closed.png`,
+function buildSpriteMap(subDir: string): Record<AvatarSpriteKey, string> {
+  const prefix = subDir ? `${BASE_URL}avatar/${subDir}/` : `${BASE_URL}avatar/`;
+  return {
+    neutral_closed: `${prefix}neutral_closed.png`,
+    neutral_open: `${prefix}neutral_open.png`,
+    blink_closed: `${prefix}blink_closed.png`,
+    blink_open: `${prefix}blink_open.png`,
+    happy_open: `${prefix}happy_open.png`,
+    thinking_closed: `${prefix}thinking_closed.png`,
+  };
+}
+
+export const AVATAR_VARIANT_SPRITES: Record<AvatarVariant, Record<AvatarSpriteKey, string>> = {
+  full: buildSpriteMap(''),
+  upper: buildSpriteMap('upper'),
+  closeup: buildSpriteMap('closeup'),
 };
 
 export interface CameraFraming {
-  scale: number; // % (50..360)
-  offsetY: number; // % of stage height (-30..50)
+  scale: number; // % (55..220)
+  offsetY: number; // % (-35..45)
 }
 
 export const CAMERA_PRESETS: Record<
   CameraPreset,
-  { label: string; keyHint: string; description: string; framing: CameraFraming }
+  {
+    label: string;
+    keyHint: string;
+    description: string;
+    variant: AvatarVariant;
+    framing: CameraFraming;
+  }
 > = {
   full: {
     label: '全身',
     keyHint: 'Q',
     description: '帽子〜ブーツ全体',
-    framing: { scale: 94, offsetY: 5 },
+    variant: 'full',
+    framing: { scale: 95, offsetY: 4 },
   },
   upper: {
     label: '上半身',
     keyHint: 'W',
-    description: '胸〜腰トーク用',
-    framing: { scale: 180, offsetY: 7 },
+    description: '高画質バストアップ',
+    variant: 'upper',
+    framing: { scale: 100, offsetY: 0 },
   },
   face: {
     label: '顔アップ',
     keyHint: 'E',
-    description: '決めカット用',
-    framing: { scale: 290, offsetY: 9 },
+    description: '超高精細アップ',
+    variant: 'closeup',
+    framing: { scale: 100, offsetY: 0 },
   },
 };
 

@@ -335,7 +335,7 @@ export function ControlPanel({
             id="slider-scale"
             type="range"
             min={55}
-            max={340}
+            max={220}
             step={1}
             value={scale}
             onPointerDown={() => onSliderDragChange(true)}
@@ -353,8 +353,8 @@ export function ControlPanel({
           <input
             id="slider-offset-y"
             type="range"
-            min={-30}
-            max={50}
+            min={-35}
+            max={45}
             step={1}
             value={offsetY}
             onPointerDown={() => onSliderDragChange(true)}

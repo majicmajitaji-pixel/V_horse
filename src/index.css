@@ -800,29 +800,48 @@ body.obs-transparent-body .stage-viewport {
 }
 
 /* =========================================================
-   2.5D Full-Body Avatar Layer & Alive CSS Animations
+   2.5D Multi-Variant Avatar Layer & Alive CSS Animations
    ========================================================= */
 .avatar-anchor {
   position: absolute;
   left: 0;
   right: 0;
-  top: 16%;
-  height: 82%;
   display: flex;
-  align-items: flex-start;
   justify-content: center;
   pointer-events: none;
   z-index: 10;
 }
 
+.avatar-anchor.variant-full {
+  top: 16%;
+  height: 82%;
+  align-items: flex-start;
+}
+
+.avatar-anchor.variant-upper,
+.avatar-anchor.variant-closeup {
+  inset: 0;
+  align-items: flex-end;
+}
+
 .avatar-transform-layer {
-  height: 100%;
   display: flex;
   justify-content: center;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.avatar-transform-layer.variant-full {
+  height: 100%;
   align-items: flex-start;
   transform-origin: center top;
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+}
+
+.avatar-transform-layer.variant-upper,
+.avatar-transform-layer.variant-closeup {
+  width: 100%;
+  align-items: flex-end;
+  transform-origin: center bottom;
 }
 
 .avatar-transform-layer.is-dragging {
@@ -830,11 +849,42 @@ body.obs-transparent-body .stage-viewport {
 }
 
 .avatar-motion-layer {
-  height: 100%;
-  aspect-ratio: 2 / 3;
   position: relative;
   transform-origin: center bottom;
   will-change: transform;
+}
+
+.avatar-motion-layer.variant-full {
+  height: 100%;
+  aspect-ratio: 2 / 3;
+}
+
+.avatar-motion-layer.variant-upper {
+  width: 112%;
+  aspect-ratio: 1 / 1;
+}
+
+.avatar-motion-layer.variant-closeup {
+  width: 118%;
+  aspect-ratio: 1 / 1;
+}
+
+/* In 16:9 landscape, keep upper & closeup proportional to stage height */
+.stage-canvas.ratio-16-9 .avatar-motion-layer.variant-upper {
+  width: auto;
+  height: 86%;
+  aspect-ratio: 1 / 1;
+}
+
+.stage-canvas.ratio-16-9 .avatar-motion-layer.variant-closeup {
+  width: auto;
+  height: 92%;
+  aspect-ratio: 1 / 1;
+}
+
+.stage-canvas.ratio-16-9 .avatar-transform-layer.variant-upper,
+.stage-canvas.ratio-16-9 .avatar-transform-layer.variant-closeup {
+  height: 100%;
 }
 
 .avatar-bounce-layer {

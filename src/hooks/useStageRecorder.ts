@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AVATAR_SPRITES,
+  AVATAR_SPRITE_KEYS,
+  AVATAR_VARIANTS,
+  AVATAR_VARIANT_SPRITES,
   type AspectRatio,
   type AvatarSpriteKey,
+  type AvatarVariant,
   type BackgroundMode,
   type CustomImageFit,
   type ExpressionMode,
@@ -15,6 +18,7 @@ export interface StageRecorderState {
   backgroundMode: BackgroundMode;
   customBgUrl: string | null;
   customImageFit: CustomImageFit;
+  avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
   expressionMode: ExpressionMode;
   isTalking: boolean;
@@ -118,7 +122,13 @@ export function useStageRecorder(
   const micStreamRef = useRef(micStream);
   micStreamRef.current = micStream;
 
-  const spritesMapRef = useRef<Partial<Record<AvatarSpriteKey, HTMLImageElement>>>({});
+  const spritesMapRef = useRef<
+    Record<AvatarVariant, Partial<Record<AvatarSpriteKey, HTMLImageElement>>>
+  >({
+    full: {},
+    upper: {},
+    closeup: {},
+  });
   const customBgImgRef = useRef<HTMLImageElement | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -128,13 +138,15 @@ export function useStageRecorder(
   const prevTalkingRef = useRef(false);
   const bounceStartRef = useRef(0);
 
-  // Preload avatar sprites for instant canvas compositing
+  // Preload all 18 avatar sprites (full / upper / closeup x 6 expressions) for instant canvas compositing
   useEffect(() => {
-    (Object.keys(AVATAR_SPRITES) as AvatarSpriteKey[]).forEach((key) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = AVATAR_SPRITES[key];
-      spritesMapRef.current[key] = img;
+    AVATAR_VARIANTS.forEach((variant) => {
+      AVATAR_SPRITE_KEYS.forEach((key) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = AVATAR_VARIANT_SPRITES[variant][key];
+        spritesMapRef.current[variant][key] = img;
+      });
     });
   }, []);
 
@@ -270,10 +282,20 @@ export function useStageRecorder(
           ctx.fillRect(0, 0, W, H);
         }
 
-        // 2. Avatar with 2.5D alive motion & framing
-        const sprite = spritesMapRef.current[cur.activeSprite];
+        // 2. Avatar with 2.5D alive motion & variant-native framing
+        const variantSprites = spritesMapRef.current[cur.avatarVariant];
+        const sprite =
+          variantSprites[cur.activeSprite] ?? spritesMapRef.current.full[cur.activeSprite];
         if (sprite && sprite.complete && sprite.naturalWidth > 0) {
-          const baseH = H * 0.82;
+          const isLandscape = W > H;
+          const isFull = cur.avatarVariant === 'full';
+          const baseH = isFull
+            ? H * 0.82
+            : isLandscape
+              ? H * 0.86
+              : cur.avatarVariant === 'closeup'
+                ? W * 1.18
+                : W * 1.12;
           const baseW = baseH * (sprite.naturalWidth / sprite.naturalHeight);
           const scaledW = baseW * (cur.scale / 100);
           const scaledH = baseH * (cur.scale / 100);
@@ -296,7 +318,9 @@ export function useStageRecorder(
             motionY -= Math.sin((bounceElapsed / 0.28) * Math.PI) * (H * 0.016);
           }
 
-          const topY = H * 0.16 + (cur.offsetY / 100) * H + motionY;
+          const topY = isFull
+            ? H * 0.16 + (cur.offsetY / 100) * H + motionY
+            : H - scaledH + (cur.offsetY / 100) * H + motionY;
           const centerX = W / 2;
 
           ctx.save();

@@ -9,6 +9,7 @@ import {
   CAMERA_PRESETS,
   type AspectRatio,
   type AvatarSpriteKey,
+  type AvatarVariant,
   type BackgroundMode,
   type CameraPreset,
   type CustomImageFit,
@@ -46,8 +47,9 @@ export default function App() {
   const [expressionMode, setExpressionMode] = useState<ExpressionMode>('normal');
   const [threshold, setThreshold] = useState<number>(18);
 
-  // 3-Angle Camera Preset + Fine Tuning
+  // 3-Angle Camera Preset + Native Asset Variant + Fine Tuning
   const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPreset | null>('full');
+  const [avatarVariant, setAvatarVariant] = useState<AvatarVariant>(CAMERA_PRESETS.full.variant);
   const [scale, setScale] = useState<number>(CAMERA_PRESETS.full.framing.scale);
   const [offsetY, setOffsetY] = useState<number>(CAMERA_PRESETS.full.framing.offsetY);
   const [isSliderDragging, setIsSliderDragging] = useState<boolean>(false);
@@ -117,6 +119,7 @@ export default function App() {
       backgroundMode,
       customBgUrl,
       customImageFit,
+      avatarVariant,
       activeSprite,
       expressionMode,
       isTalking,
@@ -130,10 +133,11 @@ export default function App() {
   );
 
   const selectCameraPreset = useCallback((preset: CameraPreset) => {
-    const target = CAMERA_PRESETS[preset].framing;
+    const config = CAMERA_PRESETS[preset];
     setActiveCameraPreset(preset);
-    setScale(target.scale);
-    setOffsetY(target.offsetY);
+    setAvatarVariant(config.variant);
+    setScale(config.framing.scale);
+    setOffsetY(config.framing.offsetY);
   }, []);
 
   const handleScaleChange = useCallback((value: number) => {
@@ -381,6 +385,7 @@ export default function App() {
           aspectRatio={aspectRatio}
           onAspectRatioChange={setAspectRatio}
           expressionMode={expressionMode}
+          avatarVariant={avatarVariant}
           activeSprite={activeSprite}
           isTalking={isTalking}
           scale={scale}

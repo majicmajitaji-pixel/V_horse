@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Monitor, Smartphone, Maximize2, X } from 'lucide-react';
 import {
-  AVATAR_SPRITES,
+  AVATAR_SPRITE_KEYS,
+  AVATAR_VARIANTS,
+  AVATAR_VARIANT_SPRITES,
   type AspectRatio,
   type AvatarSpriteKey,
+  type AvatarVariant,
   type BackgroundMode,
   type CustomImageFit,
   type ExpressionMode,
@@ -20,6 +23,7 @@ interface AvatarStageProps {
   aspectRatio: AspectRatio;
   onAspectRatioChange: (ratio: AspectRatio) => void;
   expressionMode: ExpressionMode;
+  avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
   isTalking: boolean;
   scale: number;
@@ -38,13 +42,12 @@ interface AvatarStageProps {
   onExitFullscreen: () => void;
 }
 
-const SPRITE_KEYS = Object.keys(AVATAR_SPRITES) as AvatarSpriteKey[];
-
 export function AvatarStage({
   studioMode,
   aspectRatio,
   onAspectRatioChange,
   expressionMode,
+  avatarVariant,
   activeSprite,
   isTalking,
   scale,
@@ -63,12 +66,29 @@ export function AvatarStage({
   onExitFullscreen,
 }: AvatarStageProps) {
   const [bounceTick, setBounceTick] = useState(0);
+  const [failedVariants, setFailedVariants] = useState<Partial<Record<AvatarVariant, boolean>>>({});
   const prevTalkingRef = useRef(false);
   const lastBounceAtRef = useRef(0);
   const lastTapAtRef = useRef(0);
   const enteredAtRef = useRef(0);
 
   const isFullscreen = fullscreenMode !== 'none';
+  const effectiveVariant: AvatarVariant = failedVariants[avatarVariant] ? 'full' : avatarVariant;
+
+  // Eagerly preload all 18 sprite images across full / upper / closeup folders so switching never flickers
+  useEffect(() => {
+    const preloaded: HTMLImageElement[] = [];
+    AVATAR_VARIANTS.forEach((variant) => {
+      AVATAR_SPRITE_KEYS.forEach((key) => {
+        const img = new Image();
+        img.src = AVATAR_VARIANT_SPRITES[variant][key];
+        preloaded.push(img);
+      });
+    });
+    return () => {
+      preloaded.length = 0;
+    };
+  }, []);
 
   useEffect(() => {
     if (isFullscreen) {
@@ -135,6 +155,9 @@ export function AvatarStage({
         ? 'flip-anim-prev'
         : 'flip-anim-enter';
 
+  const debugAssetLabel =
+    effectiveVariant === 'full' ? `${activeSprite}.png` : `${effectiveVariant}/${activeSprite}.png`;
+
   return (
     <section
       className={`stage-workspace ${isFullscreen ? `is-fullscreen is-fs-${fullscreenMode}` : ''}`}
@@ -166,7 +189,7 @@ export function AvatarStage({
 
           <div className="stage-toolbar-meta">
             <span className="sprite-debug-pill" title="現在表示中の差分アセット">
-              {activeSprite}.png
+              {debugAssetLabel}
             </span>
             <button
               id="btn-recording-mode"
@@ -207,6 +230,7 @@ export function AvatarStage({
           className={`stage-canvas ratio-${aspectRatio === '9:16' ? '9-16' : '16-9'} ${stageBgClass}`}
           data-studio-mode={studioMode}
           data-expression={expressionMode}
+          data-variant={effectiveVariant}
           data-sprite={activeSprite}
           data-bg-mode={backgroundMode}
           data-recording={isFullscreen ? 'true' : 'false'}
@@ -280,28 +304,41 @@ export function AvatarStage({
             </div>
           )}
 
-          {/* 2.5D Full-Body Avatar Layer */}
-          <div className="avatar-anchor">
+          {/* 2.5D Multi-Variant High-Res Avatar Layer (all 3 folders preloaded in DOM for zero-flicker switching) */}
+          <div className={`avatar-anchor variant-${effectiveVariant}`}>
             <div
-              className={`avatar-transform-layer ${isSliderDragging ? 'is-dragging' : ''}`}
+              className={`avatar-transform-layer variant-${effectiveVariant} ${isSliderDragging ? 'is-dragging' : ''}`}
               style={{
                 transform: `translateY(${offsetY}%) scale(${scale / 100})`,
               }}
             >
-              <div className={`avatar-motion-layer ${motionClass}`}>
+              <div className={`avatar-motion-layer variant-${effectiveVariant} ${motionClass}`}>
                 <div
                   key={bounceTick}
                   className={`avatar-bounce-layer ${bounceTick > 0 ? 'trigger-talk-pop' : ''}`}
                 >
-                  {SPRITE_KEYS.map((key) => (
-                    <img
-                      key={key}
-                      src={AVATAR_SPRITES[key]}
-                      alt={`VTuberアバター (${key})`}
-                      draggable={false}
-                      className={`avatar-sprite ${activeSprite === key ? 'is-active' : ''}`}
-                    />
-                  ))}
+                  {AVATAR_VARIANTS.map((variant) =>
+                    AVATAR_SPRITE_KEYS.map((key) => {
+                      const isActive = effectiveVariant === variant && activeSprite === key;
+                      return (
+                        <img
+                          key={`${variant}-${key}`}
+                          src={AVATAR_VARIANT_SPRITES[variant][key]}
+                          alt={`VTuberアバター (${variant}/${key})`}
+                          draggable={false}
+                          decoding="async"
+                          onError={() => {
+                            if (variant !== 'full') {
+                              setFailedVariants((prev) =>
+                                prev[variant] ? prev : { ...prev, [variant]: true },
+                              );
+                            }
+                          }}
+                          className={`avatar-sprite ${isActive ? 'is-active' : ''}`}
+                        />
+                      );
+                    }),
+                  )}
                 </div>
               </div>
             </div>
