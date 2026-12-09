@@ -49,6 +49,8 @@ import {
 interface ControlPanelProps {
   studioMode: StudioMode;
   onStudioModeChange: (mode: StudioMode) => void;
+  avatarVisible: boolean;
+  onToggleAvatarVisible: () => void;
   expressionMode: ExpressionMode;
   onExpressionChange: (mode: ExpressionMode) => void;
   activeCameraPreset: CameraPreset | null;
@@ -124,6 +126,8 @@ function formatDuration(sec: number): string {
 export function ControlPanel({
   studioMode,
   onStudioModeChange,
+  avatarVisible,
+  onToggleAvatarVisible,
   expressionMode,
   onExpressionChange,
   activeCameraPreset,
@@ -324,6 +328,17 @@ export function ControlPanel({
           <div className="layer-quick-bar">
             <span className="layer-quick-label">レイヤー表示</span>
             <button
+              id="btn-quick-avatar-toggle"
+              type="button"
+              className={`layer-pill ${avatarVisible ? 'is-on' : ''}`}
+              onClick={onToggleAvatarVisible}
+              aria-pressed={avatarVisible}
+              title="キャラクター表示 ON / OFF"
+            >
+              {avatarVisible ? <Eye size={13} /> : <EyeOff size={13} />}
+              <span>キャラ</span>
+            </button>
+            <button
               id="btn-quick-telop-toggle"
               type="button"
               className={`layer-pill ${prediction.visible ? 'is-on' : ''}`}
@@ -378,7 +393,17 @@ export function ControlPanel({
         <div className="section-heading">
           <Camera size={15} />
           <h2>3画角プリセット・位置</h2>
-          <span className="section-hint">キー Q / W / E</span>
+          <button
+            id="btn-panel-avatar-toggle"
+            type="button"
+            className={`telop-switch ${avatarVisible ? 'is-on' : ''}`}
+            onClick={onToggleAvatarVisible}
+            aria-pressed={avatarVisible}
+            title="キャラクターの表示 ON / OFF（OFFでOPタイトル素材のみ録画可能）"
+          >
+            {avatarVisible ? <Eye size={13} /> : <EyeOff size={13} />}
+            <span>{avatarVisible ? 'キャラ表示' : 'キャラOFF'}</span>
+          </button>
         </div>
 
         <div className="camera-preset-grid">

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Monitor, Smartphone, Maximize2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Monitor, Smartphone, Maximize2, X, User, EyeOff } from 'lucide-react';
 import {
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
@@ -17,6 +17,7 @@ import {
   type StudioMode,
   type TitleTelopSettings,
 } from '../types';
+import { computeAutoFitCqw, splitMagicalTwoLines } from '../utils/magicalTextFit';
 
 export type FlipAnimDir = 'enter' | 'next' | 'prev';
 
@@ -24,6 +25,8 @@ interface AvatarStageProps {
   studioMode: StudioMode;
   aspectRatio: AspectRatio;
   onAspectRatioChange: (ratio: AspectRatio) => void;
+  avatarVisible: boolean;
+  onToggleAvatarVisible: () => void;
   expressionMode: ExpressionMode;
   avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
@@ -51,6 +54,8 @@ export function AvatarStage({
   studioMode,
   aspectRatio,
   onAspectRatioChange,
+  avatarVisible,
+  onToggleAvatarVisible,
   expressionMode,
   avatarVariant,
   activeSprite,
@@ -171,6 +176,50 @@ export function AvatarStage({
   const debugAssetLabel =
     effectiveVariant === 'full' ? `${activeSprite}.png` : `${effectiveVariant}/${activeSprite}.png`;
 
+  const channelLines = useMemo(
+    () => splitMagicalTwoLines(titleTelops.channel.text, 'V-Horse チャンネル', 11.5),
+    [titleTelops.channel.text],
+  );
+  const channelFontCqw = useMemo(
+    () => computeAutoFitCqw(channelLines, 71.5, 9.2, 6.6, 3.6),
+    [channelLines],
+  );
+
+  const episodeLines = useMemo(
+    () => splitMagicalTwoLines(titleTelops.episode.mainTitle, '今日の競馬予想！', 11),
+    [titleTelops.episode.mainTitle],
+  );
+  const episodeFontCqw = useMemo(
+    () => computeAutoFitCqw(episodeLines, 61, 8.2, 5.8, 3.3),
+    [episodeLines],
+  );
+
+  const channelWidthPct = useMemo(() => {
+    const isBig = titleTelops.channel.position === 'center-big';
+    const base = isBig
+      ? aspectRatio === '16:9'
+        ? 72
+        : 96
+      : aspectRatio === '16:9'
+        ? 34
+        : 62;
+    const cap = isBig ? 112 : 96;
+    return Math.min(cap, Math.round(base * (titleTelops.channel.size / 100)));
+  }, [titleTelops.channel.position, titleTelops.channel.size, aspectRatio]);
+
+  const episodeWidthPct = useMemo(() => {
+    const isBig = titleTelops.episode.position === 'center-big';
+    const base = isBig
+      ? aspectRatio === '16:9'
+        ? 80
+        : 104
+      : aspectRatio === '16:9'
+        ? 64
+        : 92;
+    const cap = isBig ? 124 : 110;
+    return Math.min(cap, Math.round(base * (titleTelops.episode.size / 100)));
+  }, [titleTelops.episode.position, titleTelops.episode.size, aspectRatio]);
+
   return (
     <section
       className={`stage-workspace ${isFullscreen ? `is-fullscreen is-fs-${fullscreenMode}` : ''}`}
@@ -201,8 +250,19 @@ export function AvatarStage({
           </div>
 
           <div className="stage-toolbar-meta">
+            <button
+              id="btn-stage-avatar-toggle"
+              type="button"
+              className={`stage-avatar-toggle-btn ${avatarVisible ? 'is-on' : 'is-off'}`}
+              onClick={onToggleAvatarVisible}
+              aria-pressed={avatarVisible}
+              title="キャラクターの表示 ON / OFF（OFFにするとタイトル・背景のみのOP素材を収録できます）"
+            >
+              {avatarVisible ? <User size={13} /> : <EyeOff size={13} />}
+              <span>{avatarVisible ? 'キャラ表示中' : 'キャラ非表示'}</span>
+            </button>
             <span className="sprite-debug-pill" title="現在表示中の差分アセット">
-              {debugAssetLabel}
+              {avatarVisible ? debugAssetLabel : 'avatar: hidden'}
             </span>
             <button
               id="btn-recording-mode"
@@ -316,7 +376,12 @@ export function AvatarStage({
           )}
 
           {/* 2.5D Multi-Variant High-Res Avatar Layer (all 3 folders preloaded in DOM for zero-flicker switching) */}
-          <div className={`avatar-anchor variant-${effectiveVariant}`}>
+          <div
+            className={`avatar-anchor variant-${effectiveVariant} ${
+              avatarVisible ? '' : 'is-avatar-hidden'
+            }`}
+            aria-hidden={!avatarVisible}
+          >
             <div
               className={`avatar-transform-layer variant-${effectiveVariant} ${isSliderDragging ? 'is-dragging' : ''}`}
               style={{
@@ -385,14 +450,7 @@ export function AvatarStage({
               className={`magical-channel-wrap pos-${titleTelops.channel.position} font-${titleTelops.channel.fontStyle} ${
                 aspectRatio === '16:9' ? 'is-landscape' : ''
               }`}
-              style={{
-                width: `${Math.min(
-                  96,
-                  Math.round(
-                    (aspectRatio === '16:9' ? 34 : 62) * (titleTelops.channel.size / 100),
-                  ),
-                )}%`,
-              }}
+              style={{ width: `${channelWidthPct}%` }}
             >
               <div className="magical-channel-frame-box">
                 <img
@@ -402,23 +460,22 @@ export function AvatarStage({
                   draggable={false}
                 />
                 <div className="magical-channel-text-slot">
-                  <span
-                    className={`magical-text-stack ${
-                      (titleTelops.channel.text.trim() || 'V-Horse チャンネル').length > 14
-                        ? 'is-long'
-                        : ''
-                    }`}
+                  <div
+                    className="magical-fitted-lines"
+                    style={{ fontSize: `${channelFontCqw}cqw` }}
                   >
-                    <span className="magical-text-back" aria-hidden="true">
-                      {titleTelops.channel.text.trim() || 'V-Horse チャンネル'}
-                    </span>
-                    <span className="magical-text-mid" aria-hidden="true">
-                      {titleTelops.channel.text.trim() || 'V-Horse チャンネル'}
-                    </span>
-                    <span className="magical-text-front">
-                      {titleTelops.channel.text.trim() || 'V-Horse チャンネル'}
-                    </span>
-                  </span>
+                    {channelLines.map((line, i) => (
+                      <span key={i} className="magical-text-stack magical-line-row">
+                        <span className="magical-text-back" aria-hidden="true">
+                          {line}
+                        </span>
+                        <span className="magical-text-mid" aria-hidden="true">
+                          {line}
+                        </span>
+                        <span className="magical-text-front">{line}</span>
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
@@ -431,6 +488,7 @@ export function AvatarStage({
               className={`magical-episode-wrap pos-${titleTelops.episode.position} font-${titleTelops.episode.fontStyle} ${
                 aspectRatio === '16:9' ? 'is-landscape' : ''
               }`}
+              style={{ width: `${episodeWidthPct}%` }}
             >
               <div
                 key={isEpisodeIntroPlaying ? `intro-${episodeIntroTick}` : 'static'}
@@ -467,23 +525,22 @@ export function AvatarStage({
                 )}
 
                 <div className="magical-episode-text-slot">
-                  <span
-                    className={`magical-text-stack episode-main-stack ${
-                      (titleTelops.episode.mainTitle.trim() || '今日の競馬予想！').length > 22
-                        ? 'is-long'
-                        : ''
-                    }`}
+                  <div
+                    className="magical-fitted-lines"
+                    style={{ fontSize: `${episodeFontCqw}cqw` }}
                   >
-                    <span className="magical-text-back" aria-hidden="true">
-                      {titleTelops.episode.mainTitle.trim() || '今日の競馬予想！'}
-                    </span>
-                    <span className="magical-text-mid" aria-hidden="true">
-                      {titleTelops.episode.mainTitle.trim() || '今日の競馬予想！'}
-                    </span>
-                    <span className="magical-text-front">
-                      {titleTelops.episode.mainTitle.trim() || '今日の競馬予想！'}
-                    </span>
-                  </span>
+                    {episodeLines.map((line, i) => (
+                      <span key={i} className="magical-text-stack magical-line-row">
+                        <span className="magical-text-back" aria-hidden="true">
+                          {line}
+                        </span>
+                        <span className="magical-text-mid" aria-hidden="true">
+                          {line}
+                        </span>
+                        <span className="magical-text-front">{line}</span>
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

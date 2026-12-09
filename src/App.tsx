@@ -52,6 +52,7 @@ const DEFAULT_TITLE_TELOPS: TitleTelopSettings = {
     episodeLabel: '第1話',
     mainTitle: '波乱の日本ダービー！\n本命はキミに決めた！',
     position: 'center',
+    size: 100,
     fontStyle: 'rounded',
   },
 };
@@ -123,6 +124,7 @@ function formatExportTimestamp(): string {
 export default function App() {
   const [studioMode, setStudioMode] = useState<StudioMode>('live');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
+  const [avatarVisible, setAvatarVisible] = useState<boolean>(true);
   const [expressionMode, setExpressionMode] = useState<ExpressionMode>('normal');
   const [threshold, setThreshold] = useState<number>(18);
 
@@ -173,6 +175,7 @@ export default function App() {
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [bgmFile, setBgmFile] = useState<File | null>(null);
   const [bgmVolume, setBgmVolume] = useState<number>(15);
+  const [isBgmMuted, setIsBgmMuted] = useState<boolean>(false);
   const [isTimelineCollapsed, setIsTimelineCollapsed] = useState<boolean>(false);
   const [mobileTab, setMobileTab] = useState<MobileMainTab>('studio');
   const [previewState, setPreviewState] = useState<
@@ -328,6 +331,7 @@ export default function App() {
       backgroundMode,
       customBgUrl,
       customImageFit,
+      avatarVisible,
       avatarVariant,
       activeSprite,
       expressionMode,
@@ -380,6 +384,38 @@ export default function App() {
     if (updatedClip) {
       void saveClipToDb(updatedClip).catch(() => {});
     }
+  }, []);
+
+  const handleSplitClip = useCallback((id: string, splitTimeInClip: number) => {
+    const prev = clipsRef.current;
+    const idx = prev.findIndex((c) => c.id === id);
+    if (idx === -1) return;
+    const src = prev[idx];
+    const splitPoint = Number(
+      Math.max(src.trimStart + 0.2, Math.min(src.trimEnd - 0.2, splitTimeInClip)).toFixed(1),
+    );
+    if (splitPoint <= src.trimStart + 0.1 || splitPoint >= src.trimEnd - 0.1) return;
+
+    const baseTitle = src.title.replace(/\s*\((前半|後半)\)$/, '');
+    const partA: TimelineClip = {
+      ...src,
+      title: `${baseTitle} (前半)`,
+      trimEnd: splitPoint,
+    };
+    const partB: TimelineClip = {
+      ...src,
+      id: createClipId(),
+      title: `${baseTitle} (後半)`,
+      trimStart: splitPoint,
+      createdAt: Date.now(),
+    };
+    const next = [...prev];
+    next.splice(idx, 1, partA, partB);
+    const reindexed = next.map((clip, i) => ({ ...clip, order: i }));
+    clipsRef.current = reindexed;
+    setClips(reindexed);
+    setSelectedClipId(partB.id);
+    void saveAllClipsToDb(reindexed).catch(() => {});
   }, []);
 
   const handleMoveClip = useCallback((fromIndex: number, toIndex: number) => {
@@ -435,6 +471,7 @@ export default function App() {
   }, []);
 
   const handleClearAllClips = useCallback(() => {
+    clipsRef.current = [];
     setClips([]);
     setSelectedClipId(null);
     setPreviewState(null);
@@ -460,7 +497,7 @@ export default function App() {
       const result = await exportMergedTimelineVideo({
         clips,
         bgmFile,
-        bgmVolume,
+        bgmVolume: isBgmMuted ? 0 : bgmVolume,
         signal: controller.signal,
         onProgress: (pct, label) => {
           setExportProgress(pct);
@@ -490,7 +527,7 @@ export default function App() {
       exportAbortRef.current = null;
       setIsExporting(false);
     }
-  }, [clips, bgmFile, bgmVolume, isExporting]);
+  }, [clips, bgmFile, bgmVolume, isBgmMuted, isExporting]);
 
   const handleCancelExport = useCallback(() => {
     exportAbortRef.current?.abort();
@@ -848,6 +885,8 @@ export default function App() {
           studioMode={studioMode}
           aspectRatio={aspectRatio}
           onAspectRatioChange={setAspectRatio}
+          avatarVisible={avatarVisible}
+          onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
           expressionMode={expressionMode}
           avatarVariant={avatarVariant}
           activeSprite={activeSprite}
@@ -875,6 +914,8 @@ export default function App() {
           <ControlPanel
             studioMode={studioMode}
             onStudioModeChange={setStudioMode}
+            avatarVisible={avatarVisible}
+            onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
             expressionMode={expressionMode}
             onExpressionChange={setExpressionMode}
             activeCameraPreset={activeCameraPreset}
@@ -944,6 +985,7 @@ export default function App() {
           onSelectClip={setSelectedClipId}
           onRenameClip={handleRenameClip}
           onUpdateClipTrim={handleUpdateClipTrim}
+          onSplitClip={handleSplitClip}
           onMoveClip={handleMoveClip}
           onDuplicateClip={handleDuplicateClip}
           onDeleteClip={handleDeleteClip}
@@ -959,8 +1001,10 @@ export default function App() {
           onStopClipRecording={stopVideoRecording}
           bgmFile={bgmFile}
           bgmVolume={bgmVolume}
+          isBgmMuted={isBgmMuted}
           onBgmFileChange={setBgmFile}
           onBgmVolumeChange={setBgmVolume}
+          onToggleBgmMuted={() => setIsBgmMuted((prev) => !prev)}
           isExporting={isExporting}
           exportProgress={exportProgress}
           exportStatus={exportStatus}
@@ -972,6 +1016,7 @@ export default function App() {
           isCollapsed={isTimelineCollapsed}
           onToggleCollapsed={() => setIsTimelineCollapsed((prev) => !prev)}
           isMobileVisible={mobileTab === 'timeline'}
+          shortcutsEnabled={!isFullscreen && previewState === null}
         />
       )}
 
@@ -980,7 +1025,7 @@ export default function App() {
           clips={previewClips}
           mode={previewState.mode}
           bgmFile={bgmFile}
-          bgmVolume={bgmVolume}
+          bgmVolume={isBgmMuted ? 0 : bgmVolume}
           onClose={() => setPreviewState(null)}
         />
       )}

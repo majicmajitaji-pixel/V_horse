@@ -161,14 +161,14 @@ export const OVERLAY_FRAMES = {
 } as const;
 
 export type TitleFontStyle = 'rounded' | 'mincho';
-export type ChannelTitlePosition = 'top-left' | 'top-right' | 'bottom-left';
-export type EpisodeTitlePosition = 'center' | 'top' | 'bottom';
+export type ChannelTitlePosition = 'top-left' | 'top-right' | 'bottom-left' | 'center-big';
+export type EpisodeTitlePosition = 'center-big' | 'center' | 'top' | 'bottom';
 
 export interface ChannelTitleSettings {
   visible: boolean;
   text: string;
   position: ChannelTitlePosition;
-  size: number; // 65..140 (%)
+  size: number; // 65..150 (%)
   fontStyle: TitleFontStyle;
 }
 
@@ -177,6 +177,7 @@ export interface EpisodeTitleSettings {
   episodeLabel: string;
   mainTitle: string;
   position: EpisodeTitlePosition;
+  size: number; // 75..150 (%)
   fontStyle: TitleFontStyle;
 }
 

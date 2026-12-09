@@ -20,10 +20,12 @@ const CHANNEL_POSITIONS: Array<{ value: ChannelTitlePosition; label: string }> =
   { value: 'top-left', label: '左上' },
   { value: 'top-right', label: '右上' },
   { value: 'bottom-left', label: '左下' },
+  { value: 'center-big', label: '中央どでか' },
 ];
 
 const EPISODE_POSITIONS: Array<{ value: EpisodeTitlePosition; label: string }> = [
-  { value: 'center', label: '中央 (OP)' },
+  { value: 'center-big', label: '中央どでか' },
+  { value: 'center', label: '中央' },
   { value: 'top', label: '上部' },
   { value: 'bottom', label: '下部' },
 ];
@@ -43,11 +45,14 @@ export function TitleTelopSection({
   const { channel, episode } = settings;
 
   return (
-    <section className="panel-section panel-magical-telop" aria-label="タイトルテロップ（魔法少女フレーム）">
+    <section
+      className="panel-section panel-magical-telop"
+      aria-label="タイトルテロップ（魔法少女フレーム）"
+    >
       <div className="section-heading">
         <Wand2 size={15} />
         <h2>タイトルテロップ</h2>
-        <span className="section-hint">魔法少女フレーム</span>
+        <span className="section-hint">魔法少女フレーム・最大2行フィット</span>
       </div>
 
       {/* ① Channel Title Telop */}
@@ -66,14 +71,14 @@ export function TitleTelopSection({
           </button>
         </div>
 
-        <div className="input-row">
-          <label htmlFor="input-channel-title" className="input-tag tag-magical">
-            CH名
+        <div className="flip-textarea-wrap">
+          <label htmlFor="input-channel-title" className="sr-only">
+            チャンネル名（最大2行）
           </label>
-          <input
+          <textarea
             id="input-channel-title"
-            type="text"
-            placeholder="例：V-Horse 競馬予想チャンネル"
+            rows={2}
+            placeholder="例：マジカル競馬☆チャンネル（改行で2行指定もOK）"
             value={channel.text}
             onChange={(e) => onUpdateChannel({ text: e.target.value })}
           />
@@ -122,7 +127,7 @@ export function TitleTelopSection({
             id="slider-channel-size"
             type="range"
             min={65}
-            max={140}
+            max={150}
             step={5}
             value={channel.size}
             onChange={(e) => onUpdateChannel({ size: Number(e.target.value) })}
@@ -175,7 +180,7 @@ export function TitleTelopSection({
 
         <div className="flip-textarea-wrap">
           <label htmlFor="input-episode-main" className="sr-only">
-            アニメ回メインタイトル
+            アニメ回メインタイトル（最大2行）
           </label>
           <textarea
             id="input-episode-main"
@@ -218,6 +223,22 @@ export function TitleTelopSection({
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="slider-block">
+          <div className="slider-header">
+            <label htmlFor="slider-episode-size">プレートサイズ</label>
+            <span className="mono-val">{episode.size}%</span>
+          </div>
+          <input
+            id="slider-episode-size"
+            type="range"
+            min={75}
+            max={150}
+            step={5}
+            value={episode.size}
+            onChange={(e) => onUpdateEpisode({ size: Number(e.target.value) })}
+          />
         </div>
       </div>
     </section>

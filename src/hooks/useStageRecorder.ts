@@ -17,12 +17,14 @@ import {
   type TitleTelopSettings,
 } from '../types';
 import { pickPreferredVideoMime } from '../utils/videoExporter';
+import { splitMagicalTwoLines } from '../utils/magicalTextFit';
 
 export interface StageRecorderState {
   aspectRatio: AspectRatio;
   backgroundMode: BackgroundMode;
   customBgUrl: string | null;
   customImageFit: CustomImageFit;
+  avatarVisible: boolean;
   avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
   expressionMode: ExpressionMode;
@@ -373,11 +375,11 @@ export function useStageRecorder(
           ctx.fillRect(0, 0, W, H);
         }
 
-        // 2. Avatar with 2.5D alive motion & variant-native framing
+        // 2. Avatar with 2.5D alive motion & variant-native framing (when visible)
         const variantSprites = spritesMapRef.current[cur.avatarVariant];
         const sprite =
           variantSprites[cur.activeSprite] ?? spritesMapRef.current.full[cur.activeSprite];
-        if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+        if (cur.avatarVisible && sprite && sprite.complete && sprite.naturalWidth > 0) {
           const isLandscape = W > H;
           const isFull = cur.avatarVariant === 'full';
           const baseH = isFull
@@ -589,17 +591,19 @@ export function useStageRecorder(
           ctx.restore();
         }
 
-        // 5. Magical Girl Channel Title Overlay
+        // 5. Magical Girl Channel Title Overlay (with center-big & max-2-line auto-fit)
         const chCfg = cur.titleTelops.channel;
         if (chCfg.visible) {
           const isLandscape = W > H;
+          const isBig = chCfg.position === 'center-big';
           const chImg = overlayFramesRef.current.channel;
           const aspect =
             chImg && chImg.complete && chImg.naturalWidth > 0
               ? chImg.naturalWidth / chImg.naturalHeight
               : 2.37;
-          const baseW = (isLandscape ? W * 0.34 : W * 0.62) * (chCfg.size / 100);
-          const frameW = Math.min(W * 0.94, baseW);
+          const baseRatio = isBig ? (isLandscape ? 0.72 : 0.96) : isLandscape ? 0.34 : 0.62;
+          const maxRatio = isBig ? 1.12 : 0.96;
+          const frameW = Math.min(W * maxRatio, W * baseRatio * (chCfg.size / 100));
           const frameH = frameW / aspect;
           const padX = isLandscape ? 24 : 18;
           const padTop = isLandscape ? 22 : 34;
@@ -607,7 +611,10 @@ export function useStageRecorder(
 
           let fx = padX;
           let fy = padTop;
-          if (chCfg.position === 'top-right') {
+          if (chCfg.position === 'center-big') {
+            fx = (W - frameW) / 2;
+            fy = (H - frameH) / 2;
+          } else if (chCfg.position === 'top-right') {
             fx = W - frameW - padX;
             fy = padTop;
           } else if (chCfg.position === 'bottom-left') {
@@ -619,24 +626,39 @@ export function useStageRecorder(
           if (chImg && chImg.complete && chImg.naturalWidth > 0) {
             ctx.drawImage(chImg, fx, fy, frameW, frameH);
           }
-          const chText = chCfg.text.trim() || 'V-Horse チャンネル';
-          const textSlotX = fx + frameW * 0.17;
-          const textSlotW = frameW * 0.7;
+          const chLines = splitMagicalTwoLines(chCfg.text, 'V-Horse チャンネル', 11.5);
+          const textSlotX = fx + frameW * 0.165;
+          const textSlotW = frameW * 0.715;
           const textCenterX = textSlotX + textSlotW / 2;
-          const textCenterY = fy + frameH * 0.505;
-          const baseFontSize = Math.max(
-            18,
-            Math.round(frameH * (chText.length > 14 ? 0.19 : 0.24)),
+          const plateTop = fy + frameH * 0.23;
+          const plateH = frameH * 0.55;
+
+          const chMaxFont = Math.round(
+            frameH * (chLines.length > 1 ? 0.2 : 0.28),
           );
-          drawDoubleOutlineText(
-            ctx,
-            chText,
-            textCenterX,
-            textCenterY,
-            textSlotW,
-            baseFontSize,
-            chCfg.fontStyle,
-          );
+          let chFontSize = Math.max(14, chMaxFont);
+          const chFamily = getMagicalFontFamily(chCfg.fontStyle);
+          while (chFontSize > 12) {
+            ctx.font = `800 ${chFontSize}px ${chFamily}`;
+            const widest = Math.max(...chLines.map((l) => ctx.measureText(l).width));
+            if (widest <= textSlotW * 0.92) break;
+            chFontSize -= 1;
+          }
+
+          const lineH = Math.round(chFontSize * 1.24);
+          const totalH = chLines.length * lineH;
+          const startY = plateTop + (plateH - totalH) / 2 + lineH / 2;
+          chLines.forEach((line, idx) => {
+            drawDoubleOutlineText(
+              ctx,
+              line,
+              textCenterX,
+              startY + idx * lineH,
+              textSlotW,
+              chFontSize,
+              chCfg.fontStyle,
+            );
+          });
           ctx.restore();
         }
 
@@ -649,12 +671,15 @@ export function useStageRecorder(
 
         if (epCfg.visible || isIntroActive) {
           const isLandscape = W > H;
+          const isBig = epCfg.position === 'center-big';
           const epImg = overlayFramesRef.current.episode;
           const aspect =
             epImg && epImg.complete && epImg.naturalWidth > 0
               ? epImg.naturalWidth / epImg.naturalHeight
               : 2.44;
-          const frameW = isLandscape ? W * 0.66 : W * 0.94;
+          const baseRatio = isBig ? (isLandscape ? 0.8 : 1.04) : isLandscape ? 0.64 : 0.92;
+          const maxRatio = isBig ? 1.24 : 1.1;
+          const frameW = Math.min(W * maxRatio, W * baseRatio * ((epCfg.size || 100) / 100));
           const frameH = frameW / aspect;
           const fx = (W - frameW) / 2;
           let fy = (H - frameH) / 2;
@@ -722,13 +747,13 @@ export function useStageRecorder(
           // Top gemstone episode label pill
           const epLabel = epCfg.episodeLabel.trim();
           if (epLabel) {
-            const labelFontSize = Math.max(16, Math.round(frameH * 0.085));
+            const labelFontSize = Math.max(15, Math.round(frameH * 0.092));
             ctx.font = `800 ${labelFontSize}px ${getMagicalFontFamily(epCfg.fontStyle)}`;
             const measuredW = ctx.measureText(epLabel).width;
             const pillW = Math.min(frameW * 0.48, Math.max(frameW * 0.18, measuredW + 40));
-            const pillH = Math.round(labelFontSize * 1.65);
+            const pillH = Math.round(labelFontSize * 1.6);
             const pillX = cx - pillW / 2;
-            const pillY = fy + frameH * 0.055;
+            const pillY = fy + frameH * 0.04;
 
             const pillGrad = ctx.createLinearGradient(pillX, pillY, pillX, pillY + pillH);
             pillGrad.addColorStop(0, '#ff739e');
@@ -743,26 +768,32 @@ export function useStageRecorder(
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.lineJoin = 'round';
-            ctx.strokeStyle = '#b91c5c';
+            ctx.strokeStyle = '#a3154d';
             ctx.lineWidth = 4;
             ctx.strokeText(epLabel, cx, pillY + pillH / 2 + 1, pillW - 18);
             ctx.fillStyle = '#ffffff';
             ctx.fillText(epLabel, cx, pillY + pillH / 2 + 1, pillW - 18);
           }
 
-          // Multi-line main episode title inside the bright inner plate
-          const epMain = epCfg.mainTitle.trim() || '今日の競馬予想！';
-          const slotW = frameW * 0.58;
-          const baseMainFont = Math.max(
-            20,
-            Math.round(frameH * (epMain.length > 22 ? 0.115 : 0.145)),
+          // Max-2-line auto-fitted main episode title inside the bright inner plate
+          const epLines = splitMagicalTwoLines(epCfg.mainTitle, '今日の競馬予想！', 11);
+          const slotW = frameW * 0.6;
+          const epFamily = getMagicalFontFamily(epCfg.fontStyle);
+          let epFontSize = Math.max(
+            16,
+            Math.round(frameH * (epLines.length > 1 ? 0.165 : 0.225)),
           );
-          ctx.font = `800 ${baseMainFont}px ${getMagicalFontFamily(epCfg.fontStyle)}`;
-          const epLines = wrapLines(ctx, epMain, slotW).slice(0, 3);
-          const lineH = Math.round(baseMainFont * 1.32);
+          while (epFontSize > 14) {
+            ctx.font = `800 ${epFontSize}px ${epFamily}`;
+            const widest = Math.max(...epLines.map((l) => ctx.measureText(l).width));
+            if (widest <= slotW * 0.92) break;
+            epFontSize -= 1;
+          }
+
+          const lineH = Math.round(epFontSize * 1.3);
           const totalH = epLines.length * lineH;
-          const plateTop = fy + frameH * 0.28;
-          const plateH = frameH * 0.47;
+          const plateTop = fy + frameH * 0.27;
+          const plateH = frameH * 0.5;
           const startY = plateTop + (plateH - totalH) / 2 + lineH / 2;
 
           epLines.forEach((line, idx) => {
@@ -772,7 +803,7 @@ export function useStageRecorder(
               cx,
               startY + idx * lineH,
               slotW,
-              baseMainFont,
+              epFontSize,
               epCfg.fontStyle,
             );
           });
