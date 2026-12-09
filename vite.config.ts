@@ -6,4 +6,13 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   plugins: [react()],
+  server: {
+    proxy: {
+      '/aivis-api': {
+        target: 'http://127.0.0.1:10101',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/aivis-api/, ''),
+      },
+    },
+  },
 });

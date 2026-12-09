@@ -11,9 +11,22 @@ const DEFAULT_SCRIPT = [
   '単勝一点と馬連で的中を狙っていきましょう！',
 ].join('\n');
 
+const LEGACY_LOCAL_URL = 'http://127.0.0.1:10101';
+const LOCAL_PROXY_PATH = '/aivis-api';
+
+function isLocalDevHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
+function getDefaultLocalBaseUrl(): string {
+  return isLocalDevHost() ? LOCAL_PROXY_PATH : LEGACY_LOCAL_URL;
+}
+
 const DEFAULT_SETTINGS: AivisTtsSettings = {
   connectionMode: 'local',
-  localBaseUrl: 'http://127.0.0.1:10101',
+  localBaseUrl: LEGACY_LOCAL_URL,
   cloudApiKey: '',
   cloudModelUuid: '',
   cloudStyleId: '',
@@ -25,17 +38,32 @@ const DEFAULT_SETTINGS: AivisTtsSettings = {
 };
 
 function loadInitialSettings(): AivisTtsSettings {
-  if (typeof window === 'undefined') return DEFAULT_SETTINGS;
+  const defaultLocalUrl = getDefaultLocalBaseUrl();
+  const baseDefaults: AivisTtsSettings = {
+    ...DEFAULT_SETTINGS,
+    localBaseUrl: defaultLocalUrl,
+  };
+  if (typeof window === 'undefined') return baseDefaults;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
+    if (!raw) return baseDefaults;
     const parsed = JSON.parse(raw) as Partial<AivisTtsSettings>;
-    return {
-      ...DEFAULT_SETTINGS,
+    const merged: AivisTtsSettings = {
+      ...baseDefaults,
       ...parsed,
     };
+    // When running on localhost via Vite dev server, automatically upgrade the old direct default
+    // to /aivis-api so users avoid CORS errors without having to manually clear localStorage.
+    if (
+      isLocalDevHost() &&
+      (!merged.localBaseUrl.trim() ||
+        merged.localBaseUrl.trim().replace(/\/+$/, '') === LEGACY_LOCAL_URL)
+    ) {
+      merged.localBaseUrl = LOCAL_PROXY_PATH;
+    }
+    return merged;
   } catch {
-    return DEFAULT_SETTINGS;
+    return baseDefaults;
   }
 }
 
@@ -152,7 +180,7 @@ export function useAivisTts(): UseAivisTtsResult {
     }
     setSettings((prev) => ({
       ...prev,
-      localBaseUrl: DEFAULT_SETTINGS.localBaseUrl,
+      localBaseUrl: getDefaultLocalBaseUrl(),
       cloudApiKey: '',
       cloudModelUuid: '',
       cloudStyleId: '',

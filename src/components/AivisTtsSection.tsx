@@ -100,8 +100,9 @@ export function AivisTtsSection({
             <div className="tts-url-row">
               <input
                 id="input-aivis-url"
-                type="url"
-                placeholder="http://127.0.0.1:10101 または https://..."
+                type="text"
+                inputMode="url"
+                placeholder="/aivis-api または https://..."
                 value={settings.localBaseUrl}
                 onChange={(e) => onUpdateSettings({ localBaseUrl: e.target.value })}
               />
