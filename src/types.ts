@@ -91,7 +91,7 @@ export const CAMERA_PRESETS: Record<
     keyHint: 'Q',
     description: '帽子〜ブーツ全体',
     variant: 'full',
-    framing: { scale: 95, offsetY: 4 },
+    framing: { scale: 96, offsetY: 2 },
   },
   upper: {
     label: '上半身',

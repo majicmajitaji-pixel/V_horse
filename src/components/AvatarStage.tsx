@@ -236,6 +236,9 @@ export function AvatarStage({
           data-recording={isFullscreen ? 'true' : 'false'}
           data-fullscreen-mode={fullscreenMode}
         >
+          {/* Full-bleed background layer covering 100% x 100% with zero edge gaps */}
+          <div className={`stage-bg-layer ${stageBgClass}`} aria-hidden="true" />
+
           {/* Custom uploaded background (e.g., race card / 出馬表) */}
           {backgroundMode === 'custom' && customBgUrl && (
             <img
@@ -252,13 +255,8 @@ export function AvatarStage({
             </div>
           )}
 
-          {/* Turf course decorative accents */}
-          {backgroundMode === 'turf' && (
-            <>
-              <div className="turf-vignette" aria-hidden="true" />
-              <div className="turf-rail" aria-hidden="true" />
-            </>
-          )}
+          {/* Subtle turf depth vignette (no bottom white line/bar) */}
+          {backgroundMode === 'turf' && <div className="turf-vignette" aria-hidden="true" />}
 
           {/* Top Horse Racing Prediction Telop */}
           {showTelop && (

@@ -241,11 +241,9 @@ export function useStageRecorder(
           grad.addColorStop(0, 'rgba(10, 42, 24, 0.36)');
           grad.addColorStop(0.3, 'rgba(10, 42, 24, 0)');
           grad.addColorStop(0.75, 'rgba(8, 30, 17, 0)');
-          grad.addColorStop(1, 'rgba(8, 30, 17, 0.52)');
+          grad.addColorStop(1, 'rgba(8, 30, 17, 0.45)');
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, W, H);
-          ctx.fillStyle = 'rgba(255,255,255,0.75)';
-          ctx.fillRect(0, H - 10, W, 10);
         } else if (cur.backgroundMode === 'chroma') {
           ctx.fillStyle = '#00ff00';
           ctx.fillRect(0, 0, W, H);
@@ -281,7 +279,7 @@ export function useStageRecorder(
             ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
           }
         } else {
-          // Transparent mode falls back to dark neutral in non-alpha containers
+          // Transparent mode falls back to chroma green in non-alpha containers
           ctx.fillStyle = '#00ff00';
           ctx.fillRect(0, 0, W, H);
         }
@@ -294,7 +292,7 @@ export function useStageRecorder(
           const isLandscape = W > H;
           const isFull = cur.avatarVariant === 'full';
           const baseH = isFull
-            ? H * 0.82
+            ? H * 0.78
             : isLandscape
               ? H * 0.86
               : cur.avatarVariant === 'closeup'
@@ -323,7 +321,7 @@ export function useStageRecorder(
           }
 
           const topY = isFull
-            ? H * 0.16 + (cur.offsetY / 100) * H + motionY
+            ? H * 0.2 + (cur.offsetY / 100) * H + motionY
             : H - scaledH + (cur.offsetY / 100) * H + motionY;
           const centerX = W / 2;
 
