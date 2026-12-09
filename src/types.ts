@@ -139,3 +139,20 @@ export interface AivisTtsSettings {
   syncWithFlip: boolean;
 }
 
+export interface TimelineClip {
+  id: string;
+  order: number;
+  title: string;
+  createdAt: number;
+  duration: number; // full recorded duration in seconds
+  trimStart: number; // seconds
+  trimEnd: number; // seconds
+  mimeType: string;
+  ext: string;
+  thumbnailUrl: string; // JPEG data URL
+  blob: Blob;
+}
+
+export type MobileMainTab = 'studio' | 'timeline';
+
+

@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Award } from 'lucide-react';
+import { Award, Film, Video } from 'lucide-react';
 import { AvatarStage, type FlipAnimDir } from './components/AvatarStage';
 import { ControlPanel } from './components/ControlPanel';
+import { TimelineEditor } from './components/TimelineEditor';
+import { TimelinePreviewModal } from './components/TimelinePreviewModal';
 import { useAutoBlink } from './hooks/useAutoBlink';
 import { useAivisTts } from './hooks/useAivisTts';
 import { useMicLipSync } from './hooks/useMicLipSync';
-import { useStageRecorder } from './hooks/useStageRecorder';
+import { useStageRecorder, type RecordedClipPayload } from './hooks/useStageRecorder';
+import {
+  clearAllClipsFromDb,
+  deleteClipFromDb,
+  loadAllClipsFromDb,
+  saveAllClipsToDb,
+  saveClipToDb,
+} from './utils/clipStorage';
+import { exportMergedTimelineVideo } from './utils/videoExporter';
 import {
   CAMERA_PRESETS,
   type AspectRatio,
@@ -17,8 +27,10 @@ import {
   type ExpressionMode,
   type FlipCard,
   type FullscreenMode,
+  type MobileMainTab,
   type PredictionData,
   type StudioMode,
+  type TimelineClip,
 } from './types';
 
 const INITIAL_FLIPS: FlipCard[] = [
@@ -41,6 +53,28 @@ const INITIAL_FLIPS: FlipCard[] = [
     theme: 'turf',
   },
 ];
+
+const SUGGESTED_CUT_SUFFIXES = ['挨拶', '本命発表', '注目ポイント', '買い目まとめ'];
+
+function buildSuggestedClipTitle(indexOneBased: number): string {
+  const suffix = SUGGESTED_CUT_SUFFIXES[indexOneBased - 1];
+  return suffix ? `カット${indexOneBased}：${suffix}` : `カット${indexOneBased}`;
+}
+
+function createClipId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `clip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatExportTimestamp(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(
+    d.getMinutes(),
+  )}${pad(d.getSeconds())}`;
+}
 
 export default function App() {
   const [studioMode, setStudioMode] = useState<StudioMode>('live');
@@ -81,6 +115,27 @@ export default function App() {
   const [flipAnimDir, setFlipAnimDir] = useState<FlipAnimDir>('enter');
   const nextFlipIdRef = useRef<number>(4);
 
+  // Timeline Studio State (IndexedDB persisted clips + BGM + Export + Preview)
+  const [clips, setClips] = useState<TimelineClip[]>([]);
+  const clipsRef = useRef<TimelineClip[]>(clips);
+  clipsRef.current = clips;
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [bgmFile, setBgmFile] = useState<File | null>(null);
+  const [bgmVolume, setBgmVolume] = useState<number>(15);
+  const [isTimelineCollapsed, setIsTimelineCollapsed] = useState<boolean>(false);
+  const [mobileTab, setMobileTab] = useState<MobileMainTab>('studio');
+  const [previewState, setPreviewState] = useState<
+    null | { mode: 'all' } | { mode: 'single'; clipId: string }
+  >(null);
+
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [exportProgress, setExportProgress] = useState<number>(0);
+  const [exportStatus, setExportStatus] = useState<string>('');
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [mergedVideoUrl, setMergedVideoUrl] = useState<string | null>(null);
+  const [mergedVideoExt, setMergedVideoExt] = useState<string>('mp4');
+  const exportAbortRef = useRef<AbortController | null>(null);
+
   const tts = useAivisTts();
 
   const {
@@ -110,6 +165,56 @@ export default function App() {
 
   const activeFlip = flips[activeFlipIndex] ?? null;
 
+  // Load persisted timeline clips from IndexedDB on initial mount
+  useEffect(() => {
+    let active = true;
+    void loadAllClipsFromDb()
+      .then((loaded) => {
+        if (!active) return;
+        setClips(loaded);
+        if (loaded.length > 0) {
+          setSelectedClipId(loaded[0].id);
+        }
+      })
+      .catch(() => {
+        // IndexedDB unavailable in private browsing; operate cleanly in-memory
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Revoke merged video blob URL on unmount/update
+  useEffect(() => {
+    return () => {
+      if (mergedVideoUrl) URL.revokeObjectURL(mergedVideoUrl);
+    };
+  }, [mergedVideoUrl]);
+
+  const handleClipRecorded = useCallback((payload: RecordedClipPayload) => {
+    const prev = clipsRef.current;
+    const nextOrder = prev.length;
+    const newClip: TimelineClip = {
+      id: createClipId(),
+      order: nextOrder,
+      title: buildSuggestedClipTitle(nextOrder + 1),
+      createdAt: Date.now(),
+      duration: payload.duration,
+      trimStart: 0,
+      trimEnd: payload.duration,
+      mimeType: payload.mimeType,
+      ext: payload.ext,
+      thumbnailUrl: payload.thumbnailUrl,
+      blob: payload.blob,
+    };
+    const next = [...prev, newClip];
+    clipsRef.current = next;
+    setClips(next);
+    setSelectedClipId(newClip.id);
+    setIsTimelineCollapsed(false);
+    void saveClipToDb(newClip).catch(() => {});
+  }, []);
+
   const {
     isSupported: isVideoRecordSupported,
     isRecordingVideo,
@@ -136,8 +241,165 @@ export default function App() {
       activeFlip,
     },
     micStream,
-    tts.ttsAudioStream,
+    tts.ensureAudioStream,
+    handleClipRecorded,
   );
+
+  // Timeline CRUD & Reorder Handlers (strictly pure state updates; IndexedDB side-effects outside updaters)
+  const handleRenameClip = useCallback((id: string, title: string) => {
+    const prev = clipsRef.current;
+    let updatedClip: TimelineClip | null = null;
+    const next = prev.map((c) => {
+      if (c.id !== id) return c;
+      updatedClip = { ...c, title };
+      return updatedClip;
+    });
+    clipsRef.current = next;
+    setClips(next);
+    if (updatedClip) {
+      void saveClipToDb(updatedClip).catch(() => {});
+    }
+  }, []);
+
+  const handleUpdateClipTrim = useCallback((id: string, trimStart: number, trimEnd: number) => {
+    const prev = clipsRef.current;
+    let updatedClip: TimelineClip | null = null;
+    const next = prev.map((c) => {
+      if (c.id !== id) return c;
+      const safeStart = Math.max(0, Math.min(trimStart, Math.max(0, c.duration - 0.1)));
+      const safeEnd = Math.max(safeStart + 0.1, Math.min(trimEnd, c.duration));
+      updatedClip = {
+        ...c,
+        trimStart: Number(safeStart.toFixed(1)),
+        trimEnd: Number(safeEnd.toFixed(1)),
+      };
+      return updatedClip;
+    });
+    clipsRef.current = next;
+    setClips(next);
+    if (updatedClip) {
+      void saveClipToDb(updatedClip).catch(() => {});
+    }
+  }, []);
+
+  const handleMoveClip = useCallback((fromIndex: number, toIndex: number) => {
+    const prev = clipsRef.current;
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= prev.length ||
+      toIndex >= prev.length
+    ) {
+      return;
+    }
+    const next = [...prev];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    const reindexed = next.map((clip, idx) => ({ ...clip, order: idx }));
+    clipsRef.current = reindexed;
+    setClips(reindexed);
+    void saveAllClipsToDb(reindexed).catch(() => {});
+  }, []);
+
+  const handleDuplicateClip = useCallback((id: string) => {
+    const prev = clipsRef.current;
+    const idx = prev.findIndex((c) => c.id === id);
+    if (idx === -1) return;
+    const src = prev[idx];
+    const copy: TimelineClip = {
+      ...src,
+      id: createClipId(),
+      title: `${src.title} (コピー)`,
+      createdAt: Date.now(),
+    };
+    const next = [...prev];
+    next.splice(idx + 1, 0, copy);
+    const reindexed = next.map((clip, i) => ({ ...clip, order: i }));
+    clipsRef.current = reindexed;
+    setClips(reindexed);
+    setSelectedClipId(copy.id);
+    void saveAllClipsToDb(reindexed).catch(() => {});
+  }, []);
+
+  const handleDeleteClip = useCallback((id: string) => {
+    const prev = clipsRef.current;
+    const filtered = prev.filter((c) => c.id !== id);
+    const reindexed = filtered.map((clip, i) => ({ ...clip, order: i }));
+    clipsRef.current = reindexed;
+    setClips(reindexed);
+    setSelectedClipId((cur) => (cur !== id ? cur : reindexed[0]?.id ?? null));
+    void deleteClipFromDb(id)
+      .then(() => saveAllClipsToDb(reindexed))
+      .catch(() => {});
+  }, []);
+
+  const handleClearAllClips = useCallback(() => {
+    setClips([]);
+    setSelectedClipId(null);
+    setPreviewState(null);
+    setExportError(null);
+    setMergedVideoUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    void clearAllClipsFromDb().catch(() => {});
+  }, []);
+
+  const handleExportMergedVideo = useCallback(async () => {
+    if (clips.length === 0 || isExporting) return;
+    setExportError(null);
+    setExportProgress(1);
+    setExportStatus('結合書き出しの準備中...');
+    setIsExporting(true);
+
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+
+    try {
+      const result = await exportMergedTimelineVideo({
+        clips,
+        bgmFile,
+        bgmVolume,
+        signal: controller.signal,
+        onProgress: (pct, label) => {
+          setExportProgress(pct);
+          setExportStatus(label);
+        },
+      });
+
+      const url = URL.createObjectURL(result.blob);
+      setMergedVideoUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      setMergedVideoExt(result.ext);
+
+      // Auto-trigger browser download
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `v-horse-short-${formatExportTimestamp()}.${result.ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : '動画の結合書き出し中にエラーが発生しました。';
+      setExportError(msg);
+    } finally {
+      exportAbortRef.current = null;
+      setIsExporting(false);
+    }
+  }, [clips, bgmFile, bgmVolume, isExporting]);
+
+  const handleCancelExport = useCallback(() => {
+    exportAbortRef.current?.abort();
+  }, []);
+
+  const handleOpenTimeline = useCallback(() => {
+    setIsTimelineCollapsed(false);
+    setMobileTab('timeline');
+  }, []);
 
   const selectCameraPreset = useCallback((preset: CameraPreset) => {
     const config = CAMERA_PRESETS[preset];
@@ -318,6 +580,10 @@ export default function App() {
         return;
       }
 
+      if (previewState !== null) {
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       const isEditable =
         target &&
@@ -352,7 +618,15 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [fullscreenMode, exitFullscreen, selectCameraPreset, flipVisible, handleNextFlip, handlePrevFlip]);
+  }, [
+    fullscreenMode,
+    previewState,
+    exitFullscreen,
+    selectCameraPreset,
+    flipVisible,
+    handleNextFlip,
+    handlePrevFlip,
+  ]);
 
   // Make page background fully transparent in OBS transparent fullscreen mode
   useEffect(() => {
@@ -398,6 +672,13 @@ export default function App() {
 
   const isFullscreen = fullscreenMode !== 'none';
 
+  const previewClips = useMemo(() => {
+    if (!previewState) return [];
+    if (previewState.mode === 'all') return clips;
+    const single = clips.find((c) => c.id === previewState.clipId);
+    return single ? [single] : [];
+  }, [previewState, clips]);
+
   return (
     <div className={`studio-app ${isFullscreen ? 'is-fullscreen' : ''}`}>
       {!isFullscreen && (
@@ -408,7 +689,7 @@ export default function App() {
             </div>
             <div className="brand-titles">
               <h1>V-Horse Studio</h1>
-              <span className="brand-subtitle">2.5D 競馬予想 VTuber 配信・動画収録</span>
+              <span className="brand-subtitle">2.5D 競馬予想 VTuber 配信・簡易編集スタジオ</span>
             </div>
           </div>
 
@@ -430,7 +711,39 @@ export default function App() {
         </header>
       )}
 
-      <main className={`studio-main ${isFullscreen ? 'is-fullscreen' : ''}`}>
+      {/* Mobile Tab Switcher (Studio <-> Timeline Editor) */}
+      {!isFullscreen && (
+        <nav className="mobile-main-tabs" aria-label="モバイル画面切替">
+          <button
+            id="btn-mobile-tab-studio"
+            type="button"
+            className={`mobile-tab-btn ${mobileTab === 'studio' ? 'is-active' : ''}`}
+            onClick={() => setMobileTab('studio')}
+          >
+            <Video size={15} />
+            <span>収録スタジオ</span>
+          </button>
+          <button
+            id="btn-mobile-tab-timeline"
+            type="button"
+            className={`mobile-tab-btn ${mobileTab === 'timeline' ? 'is-active' : ''}`}
+            onClick={() => {
+              setMobileTab('timeline');
+              setIsTimelineCollapsed(false);
+            }}
+          >
+            <Film size={15} />
+            <span>タイムライン編集</span>
+            <span className="mobile-tab-count">{clips.length}</span>
+          </button>
+        </nav>
+      )}
+
+      <main
+        className={`studio-main ${isFullscreen ? 'is-fullscreen' : ''} ${
+          mobileTab === 'timeline' ? 'is-mobile-hidden' : ''
+        }`}
+      >
         <AvatarStage
           studioMode={studioMode}
           aspectRatio={aspectRatio}
@@ -508,11 +821,61 @@ export default function App() {
             lastRecordedExt={lastRecordedExt}
             onStartVideoRecording={startVideoRecording}
             onStopVideoRecording={stopVideoRecording}
+            clipCount={clips.length}
+            onOpenTimeline={handleOpenTimeline}
             tts={tts}
             onSpeakNextWithSync={handleSpeakNextWithSync}
           />
         )}
       </main>
+
+      {!isFullscreen && (
+        <TimelineEditor
+          clips={clips}
+          selectedClipId={selectedClipId}
+          onSelectClip={setSelectedClipId}
+          onRenameClip={handleRenameClip}
+          onUpdateClipTrim={handleUpdateClipTrim}
+          onMoveClip={handleMoveClip}
+          onDuplicateClip={handleDuplicateClip}
+          onDeleteClip={handleDeleteClip}
+          onClearAllClips={handleClearAllClips}
+          onPreviewSingle={(clipId) => setPreviewState({ mode: 'single', clipId })}
+          onPreviewAll={() => {
+            if (clips.length > 0) setPreviewState({ mode: 'all' });
+          }}
+          isVideoRecordSupported={isVideoRecordSupported}
+          isRecordingVideo={isRecordingVideo}
+          recordedElapsedSec={recordedElapsedSec}
+          onStartClipRecording={startVideoRecording}
+          onStopClipRecording={stopVideoRecording}
+          bgmFile={bgmFile}
+          bgmVolume={bgmVolume}
+          onBgmFileChange={setBgmFile}
+          onBgmVolumeChange={setBgmVolume}
+          isExporting={isExporting}
+          exportProgress={exportProgress}
+          exportStatus={exportStatus}
+          exportError={exportError}
+          mergedVideoUrl={mergedVideoUrl}
+          mergedVideoExt={mergedVideoExt}
+          onExportMerged={() => void handleExportMergedVideo()}
+          onCancelExport={handleCancelExport}
+          isCollapsed={isTimelineCollapsed}
+          onToggleCollapsed={() => setIsTimelineCollapsed((prev) => !prev)}
+          isMobileVisible={mobileTab === 'timeline'}
+        />
+      )}
+
+      {previewState && previewClips.length > 0 && (
+        <TimelinePreviewModal
+          clips={previewClips}
+          mode={previewState.mode}
+          bgmFile={bgmFile}
+          bgmVolume={bgmVolume}
+          onClose={() => setPreviewState(null)}
+        />
+      )}
     </div>
   );
 }

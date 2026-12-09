@@ -55,6 +55,7 @@ export interface UseAivisTtsResult {
   isPlayingTts: boolean;
   ttsVolume: number; // 0..100
   ttsAudioStream: MediaStream | null;
+  ensureAudioStream: () => MediaStream | null;
   ttsError: string | null;
   ttsStatus: string | null;
   scriptLines: string[];
@@ -606,6 +607,15 @@ export function useAivisTts(): UseAivisTtsResult {
     };
   }, [stopSpeaking]);
 
+  const ensureAudioStream = useCallback((): MediaStream | null => {
+    try {
+      ensureAudioGraph();
+      return mediaDestRef.current?.stream ?? null;
+    } catch {
+      return null;
+    }
+  }, [ensureAudioGraph]);
+
   return {
     settings,
     updateSettings,
@@ -616,6 +626,7 @@ export function useAivisTts(): UseAivisTtsResult {
     isPlayingTts,
     ttsVolume,
     ttsAudioStream: mediaDestRef.current?.stream ?? null,
+    ensureAudioStream,
     ttsError,
     ttsStatus,
     scriptLines,

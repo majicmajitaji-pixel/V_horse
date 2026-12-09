@@ -12,6 +12,7 @@ import {
   type FlipCard,
   type PredictionData,
 } from '../types';
+import { pickPreferredVideoMime } from '../utils/videoExporter';
 
 export interface StageRecorderState {
   aspectRatio: AspectRatio;
@@ -29,6 +30,14 @@ export interface StageRecorderState {
   activeFlip: FlipCard | null;
 }
 
+export interface RecordedClipPayload {
+  blob: Blob;
+  mimeType: string;
+  ext: string;
+  duration: number;
+  thumbnailUrl: string;
+}
+
 interface UseStageRecorderResult {
   isSupported: boolean;
   isRecordingVideo: boolean;
@@ -38,25 +47,6 @@ interface UseStageRecorderResult {
   lastRecordedExt: string;
   startVideoRecording: () => void;
   stopVideoRecording: () => void;
-}
-
-function pickSupportedMimeType(): { mimeType: string; ext: string } {
-  if (typeof MediaRecorder === 'undefined') {
-    return { mimeType: '', ext: 'webm' };
-  }
-  const candidates = [
-    { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
-    { mimeType: 'video/mp4', ext: 'mp4' },
-    { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
-    { mimeType: 'video/webm;codecs=vp8,opus', ext: 'webm' },
-    { mimeType: 'video/webm', ext: 'webm' },
-  ];
-  for (const c of candidates) {
-    if (MediaRecorder.isTypeSupported(c.mimeType)) {
-      return c;
-    }
-  }
-  return { mimeType: '', ext: 'webm' };
 }
 
 function drawRoundedRect(
@@ -103,13 +93,14 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 export function useStageRecorder(
   state: StageRecorderState,
   micStream: MediaStream | null,
-  ttsAudioStream?: MediaStream | null,
+  ensureTtsAudioStream?: () => MediaStream | null,
+  onClipRecorded?: (payload: RecordedClipPayload) => void,
 ): UseStageRecorderResult {
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [recorderError, setRecorderError] = useState<string | null>(null);
   const [lastRecordedUrl, setLastRecordedUrl] = useState<string | null>(null);
-  const [lastRecordedExt, setLastRecordedExt] = useState<string>('webm');
+  const [lastRecordedExt, setLastRecordedExt] = useState<string>('mp4');
 
   const isSupported =
     typeof window !== 'undefined' &&
@@ -123,8 +114,15 @@ export function useStageRecorder(
   const micStreamRef = useRef(micStream);
   micStreamRef.current = micStream;
 
-  const ttsStreamRef = useRef(ttsAudioStream ?? null);
-  ttsStreamRef.current = ttsAudioStream ?? null;
+  const ensureTtsStreamRef = useRef(ensureTtsAudioStream);
+  ensureTtsStreamRef.current = ensureTtsAudioStream;
+
+  const onClipRecordedRef = useRef(onClipRecorded);
+  onClipRecordedRef.current = onClipRecorded;
+
+  const mixAudioCtxRef = useRef<AudioContext | null>(null);
+  const recStartWallRef = useRef<number>(0);
+  const capturedThumbRef = useRef<string>('');
 
   const spritesMapRef = useRef<
     Record<AvatarVariant, Partial<Record<AvatarSpriteKey, HTMLImageElement>>>
@@ -500,32 +498,77 @@ export function useStageRecorder(
           ctx.restore();
         }
 
+        // Capture a crisp lightweight thumbnail once the first frame is painted
+        if (!capturedThumbRef.current) {
+          try {
+            const thumbCanvas = document.createElement('canvas');
+            const thumbH = 256;
+            const thumbW = Math.round((W / H) * thumbH);
+            thumbCanvas.width = thumbW;
+            thumbCanvas.height = thumbH;
+            const tctx = thumbCanvas.getContext('2d');
+            if (tctx) {
+              tctx.drawImage(canvas, 0, 0, thumbW, thumbH);
+              capturedThumbRef.current = thumbCanvas.toDataURL('image/jpeg', 0.78);
+            }
+          } catch {
+            // Ignore thumbnail capture failure
+          }
+        }
+
         rafRef.current = requestAnimationFrame(drawFrame);
       };
 
-      rafRef.current = requestAnimationFrame(drawFrame);
+      capturedThumbRef.current = '';
+      // Draw initial frame synchronously so thumbnail & first recorder frame are ready immediately
+      drawFrame(performance.now());
 
       const canvasStream = canvas.captureStream(30);
       const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
 
-      const liveAudioTracks: MediaStreamTrack[] = [];
-      if (micStreamRef.current) {
-        micStreamRef.current.getAudioTracks().forEach((track) => {
-          if (track.readyState === 'live') liveAudioTracks.push(track);
-        });
-      }
-      if (ttsStreamRef.current) {
-        ttsStreamRef.current.getAudioTracks().forEach((track) => {
-          if (track.readyState === 'live') liveAudioTracks.push(track);
-        });
-      }
+      // Mix microphone + AivisSpeech TTS into a single continuous audio track
+      const ttsStream = ensureTtsStreamRef.current ? ensureTtsStreamRef.current() : null;
+      const hasMic = Boolean(
+        micStreamRef.current?.getAudioTracks().some((t) => t.readyState === 'live'),
+      );
+      const hasTts = Boolean(ttsStream?.getAudioTracks().some((t) => t.readyState === 'live'));
 
-      if (liveAudioTracks.length > 0) {
-        tracks.push(...liveAudioTracks);
+      const AudioContextCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+
+      if ((hasMic || hasTts) && AudioContextCtor) {
+        try {
+          if (mixAudioCtxRef.current && mixAudioCtxRef.current.state !== 'closed') {
+            void mixAudioCtxRef.current.close().catch(() => {});
+          }
+          const mixCtx = new AudioContextCtor();
+          if (mixCtx.state === 'suspended') {
+            void mixCtx.resume().catch(() => {});
+          }
+          const mixDest = mixCtx.createMediaStreamDestination();
+          if (hasMic && micStreamRef.current) {
+            const micSrc = mixCtx.createMediaStreamSource(micStreamRef.current);
+            micSrc.connect(mixDest);
+          }
+          if (hasTts && ttsStream) {
+            const ttsSrc = mixCtx.createMediaStreamSource(ttsStream);
+            ttsSrc.connect(mixDest);
+          }
+          mixAudioCtxRef.current = mixCtx;
+          mixDest.stream.getAudioTracks().forEach((track) => tracks.push(track));
+        } catch {
+          // Fallback: attach available live audio tracks directly
+          if (hasMic && micStreamRef.current) {
+            tracks.push(...micStreamRef.current.getAudioTracks());
+          } else if (hasTts && ttsStream) {
+            tracks.push(...ttsStream.getAudioTracks());
+          }
+        }
       }
 
       const combinedStream = new MediaStream(tracks);
-      const { mimeType, ext } = pickSupportedMimeType();
+      const { mimeType, ext } = pickPreferredVideoMime();
       const recorder = mimeType
         ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 4_500_000 })
         : new MediaRecorder(combinedStream);
@@ -538,9 +581,19 @@ export function useStageRecorder(
       };
 
       recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, {
-          type: mimeType || 'video/webm',
-        });
+        const finalMime = mimeType || 'video/webm';
+        const blob = new Blob(chunksRef.current, { type: finalMime });
+        const duration = Math.max(
+          0.3,
+          Math.round(((performance.now() - recStartWallRef.current) / 1000) * 10) / 10,
+        );
+
+        if (mixAudioCtxRef.current && mixAudioCtxRef.current.state !== 'closed') {
+          void mixAudioCtxRef.current.close().catch(() => {});
+          mixAudioCtxRef.current = null;
+        }
+        canvasStream.getTracks().forEach((t) => t.stop());
+
         const url = URL.createObjectURL(blob);
         setLastRecordedUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
@@ -548,22 +601,19 @@ export function useStageRecorder(
         });
         setLastRecordedExt(ext);
 
-        // Trigger automatic download
-        const now = new Date();
-        const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
-          now.getDate(),
-        ).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(
-          now.getMinutes(),
-        ).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `v-horse-${stamp}.${ext}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        if (onClipRecordedRef.current) {
+          onClipRecordedRef.current({
+            blob,
+            mimeType: finalMime,
+            ext,
+            duration,
+            thumbnailUrl: capturedThumbRef.current,
+          });
+        }
       };
 
       mediaRecorderRef.current = recorder;
+      recStartWallRef.current = performance.now();
       recorder.start(250);
       setElapsedSec(0);
       setIsRecordingVideo(true);
@@ -574,7 +624,7 @@ export function useStageRecorder(
     } catch {
       stopVideoRecording();
       setRecorderError(
-        'ブラウザ録画の開始に失敗しました。スマホの画面収録機能をお試しください。',
+        'クリップ録画の開始に失敗しました。スマホの画面収録機能もお試しいただけます。',
       );
     }
   }, [isSupported, stopVideoRecording]);
@@ -582,6 +632,9 @@ export function useStageRecorder(
   useEffect(() => {
     return () => {
       stopVideoRecording();
+      if (mixAudioCtxRef.current && mixAudioCtxRef.current.state !== 'closed') {
+        void mixAudioCtxRef.current.close().catch(() => {});
+      }
     };
   }, [stopVideoRecording]);
 

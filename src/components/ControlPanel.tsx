@@ -25,6 +25,7 @@ import {
   Plus,
   Camera,
   FileText,
+  Film,
   SkipForward,
 } from 'lucide-react';
 import { AivisTtsSection } from './AivisTtsSection';
@@ -86,7 +87,7 @@ interface ControlPanelProps {
   onAddFlip: () => void;
   onDeleteCurrentFlip: () => void;
   onUpdateCurrentFlip: (patch: Partial<Pick<FlipCard, 'ribbon' | 'body' | 'theme'>>) => void;
-  // Direct video recording props
+  // Direct video / clip recording props
   isVideoRecordSupported: boolean;
   isRecordingVideo: boolean;
   recordedElapsedSec: number;
@@ -95,6 +96,8 @@ interface ControlPanelProps {
   lastRecordedExt: string;
   onStartVideoRecording: () => void;
   onStopVideoRecording: () => void;
+  clipCount: number;
+  onOpenTimeline: () => void;
   // AivisSpeech TTS
   tts: UseAivisTtsResult;
   onSpeakNextWithSync: () => void;
@@ -160,6 +163,8 @@ export function ControlPanel({
   lastRecordedExt,
   onStartVideoRecording,
   onStopVideoRecording,
+  clipCount,
+  onOpenTimeline,
   tts,
   onSpeakNextWithSync,
 }: ControlPanelProps) {
@@ -212,11 +217,21 @@ export function ControlPanel({
           <div className="section-heading">
             <Video size={15} />
             <h2>ショート動画 素材収録</h2>
-            {isRecordingVideo && (
+            {isRecordingVideo ? (
               <span className="rec-timer-badge">
                 <span className="rec-dot" />
                 REC {formatDuration(recordedElapsedSec)}
               </span>
+            ) : (
+              <button
+                type="button"
+                className="clip-count-jump-pill"
+                onClick={onOpenTimeline}
+                title="タイムライン編集を開く"
+              >
+                <Film size={12} />
+                <span>{clipCount}カット保存済</span>
+              </button>
             )}
           </div>
 
@@ -239,12 +254,12 @@ export function ControlPanel({
               disabled={!isVideoRecordSupported && !isRecordingVideo}
               title={
                 isVideoRecordSupported
-                  ? 'キャンバス映像＋マイク/読み上げ音声をブラウザで直接録画して保存'
+                  ? '9:16ステージ映像＋マイク/AivisSpeech音声を録画し、停止すると自動でタイムラインへ保存'
                   : 'このブラウザは直接録画に非対応です（スマホ画面収録をご利用ください）'
               }
             >
               {isRecordingVideo ? <Square size={14} /> : <Circle size={14} />}
-              <span>{isRecordingVideo ? '録画停止・保存' : 'ブラウザ直接録画'}</span>
+              <span>{isRecordingVideo ? '停止してタイムラインへ' : 'クリップ録画 (開始)'}</span>
             </button>
           </div>
 
@@ -282,11 +297,11 @@ export function ControlPanel({
           {lastRecordedUrl && !isRecordingVideo && (
             <a
               href={lastRecordedUrl}
-              download={`v-horse-recording.${lastRecordedExt}`}
+              download={`v-horse-clip.${lastRecordedExt}`}
               className="download-rec-link"
             >
               <Download size={14} />
-              <span>直前の録画データを再ダウンロード (.{lastRecordedExt})</span>
+              <span>直前の単体クリップをダウンロード (.{lastRecordedExt})</span>
             </a>
           )}
 
