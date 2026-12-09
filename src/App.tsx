@@ -3,6 +3,7 @@ import { Award } from 'lucide-react';
 import { AvatarStage, type FlipAnimDir } from './components/AvatarStage';
 import { ControlPanel } from './components/ControlPanel';
 import { useAutoBlink } from './hooks/useAutoBlink';
+import { useAivisTts } from './hooks/useAivisTts';
 import { useMicLipSync } from './hooks/useMicLipSync';
 import { useStageRecorder } from './hooks/useStageRecorder';
 import {
@@ -80,6 +81,8 @@ export default function App() {
   const [flipAnimDir, setFlipAnimDir] = useState<FlipAnimDir>('enter');
   const nextFlipIdRef = useRef<number>(4);
 
+  const tts = useAivisTts();
+
   const {
     isMicActive,
     isDemoTalking,
@@ -91,7 +94,10 @@ export default function App() {
     stopMic,
     toggleDemoTalk,
     setHoldTestTalking,
-  } = useMicLipSync(threshold);
+  } = useMicLipSync(threshold, {
+    isActive: tts.isPlayingTts,
+    volume: tts.ttsVolume,
+  });
 
   const isBlinking = useAutoBlink(expressionMode === 'normal');
 
@@ -130,6 +136,7 @@ export default function App() {
       activeFlip,
     },
     micStream,
+    tts.ttsAudioStream,
   );
 
   const selectCameraPreset = useCallback((preset: CameraPreset) => {
@@ -220,19 +227,57 @@ export default function App() {
     });
   }, []);
 
+  const speakForFlipIndex = useCallback(
+    (index: number) => {
+      if (!tts.settings.syncWithFlip) return;
+      const line = tts.scriptLines[index];
+      const flip = flips[index];
+      const textToRead =
+        line || (flip ? `${flip.ribbon}。${flip.body.replace(/\n+/g, '。')}` : '');
+      if (textToRead.trim()) {
+        if (tts.scriptLines.length > 0) {
+          tts.setCurrentLineIndex((index + 1) % tts.scriptLines.length);
+        }
+        void tts.speakText(textToRead);
+      }
+    },
+    [tts, flips],
+  );
+
   const handlePrevFlip = useCallback(() => {
     if (flips.length <= 1) return;
-    setActiveFlipIndex((prev) => (prev - 1 + flips.length) % flips.length);
+    const nextIdx = (activeFlipIndex - 1 + flips.length) % flips.length;
+    setActiveFlipIndex(nextIdx);
     setFlipAnimDir('prev');
     setFlipAnimKey((k) => k + 1);
-  }, [flips.length]);
+    speakForFlipIndex(nextIdx);
+  }, [flips.length, activeFlipIndex, speakForFlipIndex]);
 
   const handleNextFlip = useCallback(() => {
     if (flips.length <= 1) return;
-    setActiveFlipIndex((prev) => (prev + 1) % flips.length);
+    const nextIdx = (activeFlipIndex + 1) % flips.length;
+    setActiveFlipIndex(nextIdx);
     setFlipAnimDir('next');
     setFlipAnimKey((k) => k + 1);
-  }, [flips.length]);
+    speakForFlipIndex(nextIdx);
+  }, [flips.length, activeFlipIndex, speakForFlipIndex]);
+
+  const handleSpeakNextWithSync = useCallback(() => {
+    const idx =
+      tts.scriptLines.length > 0 ? tts.currentLineIndex % tts.scriptLines.length : 0;
+    if (tts.settings.syncWithFlip && flips.length > 0) {
+      const targetFlipIdx = idx % flips.length;
+      if (!flipVisible) {
+        setFlipVisible(true);
+        setFlipAnimDir('enter');
+      } else {
+        setFlipAnimDir('next');
+      }
+      setActiveFlipIndex(targetFlipIdx);
+      setFlipAnimKey((k) => k + 1);
+    }
+    void tts.speakNextLine();
+  }, [tts, flips.length, flipVisible]);
 
   const handleAddFlip = useCallback(() => {
     const id = `flip-${nextFlipIdRef.current++}`;
@@ -368,9 +413,15 @@ export default function App() {
           </div>
 
           <div className="header-status-bar">
-            <span className={`status-indicator ${isMicActive ? 'is-live' : ''}`}>
+            <span className={`status-indicator ${isMicActive || tts.isPlayingTts ? 'is-live' : ''}`}>
               <span className="status-dot" />
-              {isMicActive ? 'MIC ON' : isDemoTalking ? 'DEMO TALK' : 'MIC STANDBY'}
+              {tts.isPlayingTts
+                ? 'AIVIS TTS'
+                : isMicActive
+                  ? 'MIC ON'
+                  : isDemoTalking
+                    ? 'DEMO TALK'
+                    : 'MIC STANDBY'}
             </span>
             <span className="shortcut-hint">
               表情:<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 画角:<kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd>
@@ -457,6 +508,8 @@ export default function App() {
             lastRecordedExt={lastRecordedExt}
             onStartVideoRecording={startVideoRecording}
             onStopVideoRecording={stopVideoRecording}
+            tts={tts}
+            onSpeakNextWithSync={handleSpeakNextWithSync}
           />
         )}
       </main>

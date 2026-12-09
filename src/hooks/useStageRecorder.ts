@@ -103,6 +103,7 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 export function useStageRecorder(
   state: StageRecorderState,
   micStream: MediaStream | null,
+  ttsAudioStream?: MediaStream | null,
 ): UseStageRecorderResult {
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -121,6 +122,9 @@ export function useStageRecorder(
 
   const micStreamRef = useRef(micStream);
   micStreamRef.current = micStream;
+
+  const ttsStreamRef = useRef(ttsAudioStream ?? null);
+  ttsStreamRef.current = ttsAudioStream ?? null;
 
   const spritesMapRef = useRef<
     Record<AvatarVariant, Partial<Record<AvatarSpriteKey, HTMLImageElement>>>
@@ -506,12 +510,20 @@ export function useStageRecorder(
       const canvasStream = canvas.captureStream(30);
       const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
 
+      const liveAudioTracks: MediaStreamTrack[] = [];
       if (micStreamRef.current) {
         micStreamRef.current.getAudioTracks().forEach((track) => {
-          if (track.readyState === 'live') {
-            tracks.push(track);
-          }
+          if (track.readyState === 'live') liveAudioTracks.push(track);
         });
+      }
+      if (ttsStreamRef.current) {
+        ttsStreamRef.current.getAudioTracks().forEach((track) => {
+          if (track.readyState === 'live') liveAudioTracks.push(track);
+        });
+      }
+
+      if (liveAudioTracks.length > 0) {
+        tracks.push(...liveAudioTracks);
       }
 
       const combinedStream = new MediaStream(tracks);

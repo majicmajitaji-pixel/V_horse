@@ -116,3 +116,26 @@ export interface PredictionData {
   taikou: string; // ○ 対抗
   tanana: string; // ▲ 単穴
 }
+
+export type AivisConnectionMode = 'local' | 'cloud';
+
+export interface AivisSpeakerStyle {
+  id: number;
+  speakerName: string;
+  styleName: string;
+  label: string;
+}
+
+export interface AivisTtsSettings {
+  connectionMode: AivisConnectionMode;
+  localBaseUrl: string;
+  cloudApiKey: string;
+  cloudModelUuid: string;
+  cloudStyleId: string;
+  selectedStyleId: number;
+  speedScale: number; // 0.5 .. 2.0
+  intonationScale: number; // 0.0 .. 2.0
+  scriptText: string;
+  syncWithFlip: boolean;
+}
+

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+export interface ExternalAudioLevel {
+  isActive: boolean;
+  volume: number; // 0..100
+}
+
 interface UseMicLipSyncResult {
   isMicActive: boolean;
   isDemoTalking: boolean;
@@ -15,16 +20,21 @@ interface UseMicLipSyncResult {
 
 const RELEASE_HOLD_MS = 95;
 
-export function useMicLipSync(threshold: number): UseMicLipSyncResult {
+export function useMicLipSync(
+  threshold: number,
+  externalAudio?: ExternalAudioLevel,
+): UseMicLipSyncResult {
   const [isMicActive, setIsMicActive] = useState(false);
   const [isDemoTalking, setIsDemoTalking] = useState(false);
   const [isHoldTesting, setIsHoldTesting] = useState(false);
   const [isTalking, setIsTalking] = useState(false);
+  const [isExternalTalking, setIsExternalTalking] = useState(false);
   const [volume, setVolume] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const thresholdRef = useRef(threshold);
   thresholdRef.current = threshold;
+  const externalReleaseTimerRef = useRef<number | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -296,11 +306,50 @@ export function useMicLipSync(threshold: number): UseMicLipSyncResult {
     setIsDemoTalking((prev) => !prev);
   }, [isMicActive, stopMic]);
 
+  // Drive automatic lip-sync from external TTS playback even when microphone is OFF
+  const extActive = externalAudio?.isActive ?? false;
+  const extVol = extActive ? (externalAudio?.volume ?? 0) : 0;
+
+  useEffect(() => {
+    if (!extActive) {
+      if (externalReleaseTimerRef.current !== null) {
+        window.clearTimeout(externalReleaseTimerRef.current);
+        externalReleaseTimerRef.current = null;
+      }
+      setIsExternalTalking(false);
+      return;
+    }
+
+    if (extVol >= threshold) {
+      if (externalReleaseTimerRef.current !== null) {
+        window.clearTimeout(externalReleaseTimerRef.current);
+        externalReleaseTimerRef.current = null;
+      }
+      setIsExternalTalking(true);
+    } else if (externalReleaseTimerRef.current === null) {
+      externalReleaseTimerRef.current = window.setTimeout(() => {
+        externalReleaseTimerRef.current = null;
+        setIsExternalTalking(false);
+      }, RELEASE_HOLD_MS);
+    }
+  }, [extActive, extVol, threshold]);
+
+  useEffect(() => {
+    return () => {
+      if (externalReleaseTimerRef.current !== null) {
+        window.clearTimeout(externalReleaseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const mergedVolume = Math.max(volume, extVol);
+  const mergedTalking = isTalking || isExternalTalking;
+
   return {
     isMicActive,
     isDemoTalking,
-    isTalking,
-    volume,
+    isTalking: mergedTalking,
+    volume: mergedVolume,
     error,
     micStream: streamRef.current,
     startMic,

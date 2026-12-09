@@ -25,7 +25,10 @@ import {
   Plus,
   Camera,
   FileText,
+  SkipForward,
 } from 'lucide-react';
+import { AivisTtsSection } from './AivisTtsSection';
+import type { UseAivisTtsResult } from '../hooks/useAivisTts';
 import {
   CAMERA_PRESETS,
   type BackgroundMode,
@@ -92,6 +95,9 @@ interface ControlPanelProps {
   lastRecordedExt: string;
   onStartVideoRecording: () => void;
   onStopVideoRecording: () => void;
+  // AivisSpeech TTS
+  tts: UseAivisTtsResult;
+  onSpeakNextWithSync: () => void;
 }
 
 const CAMERA_KEYS: CameraPreset[] = ['full', 'upper', 'face'];
@@ -154,9 +160,15 @@ export function ControlPanel({
   lastRecordedExt,
   onStartVideoRecording,
   onStopVideoRecording,
+  tts,
+  onSpeakNextWithSync,
 }: ControlPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const currentFlip = flips[activeFlipIndex] ?? null;
+  const nextTtsLine =
+    tts.scriptLines.length > 0
+      ? tts.scriptLines[tts.currentLineIndex % tts.scriptLines.length]
+      : null;
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -227,13 +239,38 @@ export function ControlPanel({
               disabled={!isVideoRecordSupported && !isRecordingVideo}
               title={
                 isVideoRecordSupported
-                  ? 'キャンバス映像＋マイク音声をブラウザで直接録画して保存'
+                  ? 'キャンバス映像＋マイク/読み上げ音声をブラウザで直接録画して保存'
                   : 'このブラウザは直接録画に非対応です（スマホ画面収録をご利用ください）'
               }
             >
               {isRecordingVideo ? <Square size={14} /> : <Circle size={14} />}
               <span>{isRecordingVideo ? '録画停止・保存' : 'ブラウザ直接録画'}</span>
             </button>
+          </div>
+
+          {/* Quick TTS Next-Line Trigger inside Video Recording Mode */}
+          <div className="video-tts-quick-bar">
+            <button
+              id="btn-video-speak-next"
+              type="button"
+              className={`btn-tts-quick ${tts.isPlayingTts ? 'is-playing' : ''}`}
+              onClick={tts.isPlayingTts ? tts.stopSpeaking : onSpeakNextWithSync}
+              disabled={tts.isSynthesizing || tts.scriptLines.length === 0}
+            >
+              {tts.isPlayingTts ? <Square size={13} /> : <SkipForward size={14} />}
+              <span>
+                {tts.isPlayingTts
+                  ? '読み上げ停止'
+                  : tts.isSynthesizing
+                    ? '音声合成中...'
+                    : `次を喋る (${tts.scriptLines.length > 0 ? `${(tts.currentLineIndex % tts.scriptLines.length) + 1}/${tts.scriptLines.length}` : '0'})`}
+              </span>
+            </button>
+            {nextTtsLine && (
+              <span className="video-tts-preview" title={nextTtsLine}>
+                {nextTtsLine}
+              </span>
+            )}
           </div>
 
           {recorderError && (
@@ -498,6 +535,27 @@ export function ControlPanel({
           />
         </div>
       </section>
+
+      {/* 3.5. AivisSpeech TTS Section */}
+      <AivisTtsSection
+        settings={tts.settings}
+        onUpdateSettings={tts.updateSettings}
+        onClearSavedCredentials={tts.clearSavedCredentials}
+        speakers={tts.speakers}
+        isLoadingSpeakers={tts.isLoadingSpeakers}
+        isSynthesizing={tts.isSynthesizing}
+        isPlayingTts={tts.isPlayingTts}
+        ttsError={tts.ttsError}
+        ttsStatus={tts.ttsStatus}
+        scriptLines={tts.scriptLines}
+        currentLineIndex={tts.currentLineIndex}
+        onResetLineIndex={() => tts.setCurrentLineIndex(0)}
+        onFetchSpeakers={() => void tts.fetchSpeakers()}
+        onSpeakFull={() => void tts.speakFullScript()}
+        onSpeakNextLine={onSpeakNextWithSync}
+        onStopSpeaking={tts.stopSpeaking}
+        onSaveWav={() => void tts.saveWav()}
+      />
 
       {/* 4. TV Variety Flip Board */}
       <section className="panel-section">
