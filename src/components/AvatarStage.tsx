@@ -1,19 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Monitor, Smartphone, Maximize2, X, User, EyeOff, Layers, Sparkles } from 'lucide-react';
-import { Live2DRigAvatar } from './Live2DRigAvatar';
+import { Monitor, Smartphone, Maximize2, X, User, EyeOff } from 'lucide-react';
 import {
-  AVATAR_BODY_RIG_PARTS,
+  AVATAR_POSE_SPRITES,
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
   AVATAR_VARIANT_SPRITES,
-  BODY_RIG_PART_KEYS,
   OVERLAY_FRAMES,
+  SPECIAL_POSE_KEYS,
   type AspectRatio,
-  type AvatarRenderMode,
+  type AvatarPose,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
-  type BodyActionMode,
   type CustomImageFit,
   type ExpressionMode,
   type FlipCard,
@@ -22,6 +20,7 @@ import {
   type StudioMode,
   type TitleTelopSettings,
 } from '../types';
+import { computeAvatarSwayMotion } from '../utils/avatarSwayMotion';
 import { computeAutoFitCqw, splitMagicalTwoLines } from '../utils/magicalTextFit';
 
 export type FlipAnimDir = 'enter' | 'next' | 'prev';
@@ -32,15 +31,13 @@ interface AvatarStageProps {
   onAspectRatioChange: (ratio: AspectRatio) => void;
   avatarVisible: boolean;
   onToggleAvatarVisible: () => void;
-  avatarRenderMode: AvatarRenderMode;
-  onAvatarRenderModeChange: (mode: AvatarRenderMode) => void;
+  avatarPose: AvatarPose;
+  motionStrength: number;
   expressionMode: ExpressionMode;
   avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
   isTalking: boolean;
   volume: number;
-  bodyActionMode: BodyActionMode;
-  bodyMotionStrength: number;
   scale: number;
   offsetY: number;
   isSliderDragging: boolean;
@@ -66,15 +63,13 @@ export function AvatarStage({
   onAspectRatioChange,
   avatarVisible,
   onToggleAvatarVisible,
-  avatarRenderMode,
-  onAvatarRenderModeChange,
+  avatarPose,
+  motionStrength,
   expressionMode,
   avatarVariant,
   activeSprite,
   isTalking,
   volume,
-  bodyActionMode,
-  bodyMotionStrength,
   scale,
   offsetY,
   isSliderDragging,
@@ -93,22 +88,39 @@ export function AvatarStage({
   onEnterFullscreen,
   onExitFullscreen,
 }: AvatarStageProps) {
-  const [bounceTick, setBounceTick] = useState(0);
   const [failedVariants, setFailedVariants] = useState<Partial<Record<AvatarVariant, boolean>>>({});
+  const motionLayerRef = useRef<HTMLDivElement | null>(null);
   const prevTalkingRef = useRef(false);
-  const lastBounceAtRef = useRef(0);
+  const lastBounceAtRef = useRef(-10000);
+  const prevPoseRef = useRef<AvatarPose>(avatarPose);
+  const posePopAtRef = useRef(-10000);
   const lastTapAtRef = useRef(0);
   const enteredAtRef = useRef(0);
 
+  const liveMotionInputRef = useRef({
+    avatarPose,
+    expressionMode,
+    isTalking,
+    volume,
+    motionStrength,
+  });
+  liveMotionInputRef.current = {
+    avatarPose,
+    expressionMode,
+    isTalking,
+    volume,
+    motionStrength,
+  };
+
   const isFullscreen = fullscreenMode !== 'none';
   const effectiveVariant: AvatarVariant =
-    avatarRenderMode === 'live2d'
+    avatarPose !== 'normal'
       ? 'full'
       : failedVariants[avatarVariant]
         ? 'full'
         : avatarVariant;
 
-  // Eagerly preload all 18 sprites + 10 skeletal body rig parts + 2 magical overlay frames
+  // Eagerly preload all 18 normal sprites + 6 pose sprites + 2 magical overlay frames
   useEffect(() => {
     const preloaded: HTMLImageElement[] = [];
     AVATAR_VARIANTS.forEach((variant) => {
@@ -118,10 +130,12 @@ export function AvatarStage({
         preloaded.push(img);
       });
     });
-    BODY_RIG_PART_KEYS.forEach((key) => {
-      const img = new Image();
-      img.src = AVATAR_BODY_RIG_PARTS[key];
-      preloaded.push(img);
+    SPECIAL_POSE_KEYS.forEach((poseKey) => {
+      (['closed', 'open'] as const).forEach((mouthState) => {
+        const img = new Image();
+        img.src = AVATAR_POSE_SPRITES[poseKey][mouthState];
+        preloaded.push(img);
+      });
     });
     [OVERLAY_FRAMES.channel, OVERLAY_FRAMES.episode].forEach((src) => {
       const img = new Image();
@@ -140,19 +154,59 @@ export function AvatarStage({
     }
   }, [isFullscreen]);
 
-  // Trigger a cute pop bounce when speech begins in normal mode
+  // Trigger subtle pop-in bounce whenever the user switches poses
+  useEffect(() => {
+    if (prevPoseRef.current !== avatarPose) {
+      prevPoseRef.current = avatarPose;
+      posePopAtRef.current = performance.now();
+    }
+  }, [avatarPose]);
+
+  // Trigger a cute pop bounce when speech begins
   useEffect(() => {
     const startedTalking = !prevTalkingRef.current && isTalking;
     prevTalkingRef.current = isTalking;
 
-    if (startedTalking && expressionMode === 'normal') {
+    if (startedTalking) {
       const now = performance.now();
-      if (now - lastBounceAtRef.current > 420) {
+      if (now - lastBounceAtRef.current > 360) {
         lastBounceAtRef.current = now;
-        setBounceTick((prev) => prev + 1);
       }
     }
-  }, [isTalking, expressionMode]);
+  }, [isTalking]);
+
+  // Continuous 60fps organic breathing, gentle sway, talk bounce, and pose pop-in
+  useEffect(() => {
+    const startAt = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const cur = liveMotionInputRef.current;
+      const sample = computeAvatarSwayMotion({
+        t: (now - startAt) / 1000,
+        pose: cur.avatarPose,
+        expressionMode: cur.expressionMode,
+        isTalking: cur.isTalking,
+        volume: cur.volume,
+        motionStrength: cur.motionStrength,
+        posePopElapsedSec: (now - posePopAtRef.current) / 1000,
+        talkBounceElapsedSec: (now - lastBounceAtRef.current) / 1000,
+      });
+
+      if (motionLayerRef.current) {
+        motionLayerRef.current.style.transform = `translate3d(${sample.xPct.toFixed(
+          3,
+        )}%, ${sample.yPct.toFixed(3)}%, 0) rotate(${sample.rotDeg.toFixed(
+          3,
+        )}deg) scale(${sample.scaleX.toFixed(4)}, ${sample.scaleY.toFixed(4)})`;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
 
   // Double-tap anywhere on the fullscreen stage to exit cleanly
   const handleFullscreenTap = () => {
@@ -184,13 +238,6 @@ export function AvatarStage({
         : 'bg-transparent-preview'
       : `bg-mode-${backgroundMode}`;
 
-  const motionClass =
-    expressionMode === 'happy'
-      ? 'motion-happy'
-      : expressionMode === 'thinking'
-        ? 'motion-thinking'
-        : 'motion-idle';
-
   const flipAnimClass =
     flipAnimDir === 'next'
       ? 'flip-anim-next'
@@ -199,7 +246,11 @@ export function AvatarStage({
         : 'flip-anim-enter';
 
   const debugAssetLabel =
-    effectiveVariant === 'full' ? `${activeSprite}.png` : `${effectiveVariant}/${activeSprite}.png`;
+    avatarPose !== 'normal'
+      ? `poses/${avatarPose}_${isTalking ? 'open' : 'closed'}.png`
+      : effectiveVariant === 'full'
+        ? `${activeSprite}.png`
+        : `${effectiveVariant}/${activeSprite}.png`;
 
   const channelLines = useMemo(
     () => splitMagicalTwoLines(titleTelops.channel.text, 'V-Horse チャンネル', 11.5),
@@ -274,29 +325,6 @@ export function AvatarStage({
                 <span>16:9</span>
               </button>
             </div>
-
-            <div className="render-mode-toggle" role="group" aria-label="表示方式切替">
-              <button
-                id="btn-stage-mode-sprite"
-                type="button"
-                className={`render-mode-btn ${avatarRenderMode === 'sprite' ? 'is-active' : ''}`}
-                onClick={() => onAvatarRenderModeChange('sprite')}
-                title="1枚絵差分モード（全身・上半身・顔アップ）"
-              >
-                <Layers size={13} />
-                <span>1枚絵</span>
-              </button>
-              <button
-                id="btn-stage-mode-live2d"
-                type="button"
-                className={`render-mode-btn is-live2d ${avatarRenderMode === 'live2d' ? 'is-active' : ''}`}
-                onClick={() => onAvatarRenderModeChange('live2d')}
-                title="Live2D風レイヤーモード（首傾げ・髪＆帽子の物理揺れ）"
-              >
-                <Sparkles size={13} />
-                <span>Live2D風</span>
-              </button>
-            </div>
           </div>
 
           <div className="stage-toolbar-meta">
@@ -312,11 +340,7 @@ export function AvatarStage({
               <span>{avatarVisible ? 'キャラ表示中' : 'キャラ非表示'}</span>
             </button>
             <span className="sprite-debug-pill" title="現在表示中のアセット">
-              {!avatarVisible
-                ? 'avatar: hidden'
-                : avatarRenderMode === 'live2d'
-                  ? `rig: ${bodyActionMode} (${bodyMotionStrength}%)`
-                  : debugAssetLabel}
+              {!avatarVisible ? 'avatar: hidden' : debugAssetLabel}
             </span>
             <button
               id="btn-recording-mode"
@@ -357,6 +381,7 @@ export function AvatarStage({
           className={`stage-canvas ratio-${aspectRatio === '9:16' ? '9-16' : '16-9'} ${stageBgClass}`}
           data-studio-mode={studioMode}
           data-expression={expressionMode}
+          data-pose={avatarPose}
           data-variant={effectiveVariant}
           data-sprite={activeSprite}
           data-bg-mode={backgroundMode}
@@ -429,12 +454,12 @@ export function AvatarStage({
             </div>
           )}
 
-          {/* 2.5D Avatar Layer: 1-Sheet Sprite Mode OR Live2D-Style Hierarchical Spring Rig Mode */}
+          {/* 2.5D Avatar Layer: Natural Pose-Swap Standing Sprites + Smooth Crossfade & Organic Sway */}
           <div
             className={`avatar-anchor variant-${effectiveVariant} ${
               avatarVisible ? '' : 'is-avatar-hidden'
             }`}
-            data-render-mode={avatarRenderMode}
+            data-pose={avatarPose}
             aria-hidden={!avatarVisible}
           >
             <div
@@ -443,20 +468,15 @@ export function AvatarStage({
                 transform: `translateY(${offsetY}%) scale(${scale / 100})`,
               }}
             >
-              {avatarRenderMode === 'live2d' ? (
-                <Live2DRigAvatar
-                  actionMode={bodyActionMode}
-                  motionStrength={bodyMotionStrength}
-                  expressionMode={expressionMode}
-                  activeSprite={activeSprite}
-                  isTalking={isTalking}
-                  volume={volume}
-                />
-              ) : (
-                <div className={`avatar-motion-layer variant-${effectiveVariant} ${motionClass}`}>
+              <div
+                ref={motionLayerRef}
+                className={`avatar-motion-layer variant-${effectiveVariant} is-sway-driven`}
+              >
+                <div className="avatar-bounce-layer">
+                  {/* Normal Pose Group (supports full / upper / closeup + auto-blink + lip-sync) */}
                   <div
-                    key={bounceTick}
-                    className={`avatar-bounce-layer ${bounceTick > 0 ? 'trigger-talk-pop' : ''}`}
+                    className={`avatar-pose-layer ${avatarPose === 'normal' ? 'is-active-pose' : ''}`}
+                    data-pose-group="normal"
                   >
                     {AVATAR_VARIANTS.map((variant) =>
                       AVATAR_SPRITE_KEYS.map((key) => {
@@ -481,8 +501,36 @@ export function AvatarStage({
                       }),
                     )}
                   </div>
+
+                  {/* Special Hand-Drawn Poses (point / guts / think) with Zero-Drift Lip-Sync */}
+                  {SPECIAL_POSE_KEYS.map((poseKey) => {
+                    const isPoseActive = avatarPose === poseKey;
+                    const mouthOpen = isTalking;
+                    return (
+                      <div
+                        key={poseKey}
+                        className={`avatar-pose-layer ${isPoseActive ? 'is-active-pose' : ''}`}
+                        data-pose-group={poseKey}
+                      >
+                        <img
+                          src={AVATAR_POSE_SPRITES[poseKey].closed}
+                          alt={`VTuberポーズ (${poseKey}/closed)`}
+                          draggable={false}
+                          decoding="async"
+                          className={`avatar-sprite ${!mouthOpen ? 'is-active' : ''}`}
+                        />
+                        <img
+                          src={AVATAR_POSE_SPRITES[poseKey].open}
+                          alt={`VTuberポーズ (${poseKey}/open)`}
+                          draggable={false}
+                          decoding="async"
+                          className={`avatar-sprite ${mouthOpen ? 'is-active' : ''}`}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
-              )}
+              </div>
             </div>
           </div>
 

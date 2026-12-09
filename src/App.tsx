@@ -20,11 +20,10 @@ import {
   CAMERA_PRESETS,
   EPISODE_INTRO_DURATION_MS,
   type AspectRatio,
-  type AvatarRenderMode,
+  type AvatarPose,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
-  type BodyActionMode,
   type CameraPreset,
   type ChannelTitleSettings,
   type CustomImageFit,
@@ -40,12 +39,12 @@ import {
 } from './types';
 
 const TITLE_TELOPS_STORAGE_KEY = 'vhorse_title_telops_v1';
-const BODY_RIG_STORAGE_KEY = 'vhorse_body_rig_v1';
+const MOTION_STRENGTH_STORAGE_KEY = 'vhorse_motion_strength_v1';
 
-function loadInitialBodyMotionStrength(): number {
+function loadInitialMotionStrength(): number {
   if (typeof window === 'undefined') return 100;
   try {
-    const raw = window.localStorage.getItem(BODY_RIG_STORAGE_KEY);
+    const raw = window.localStorage.getItem(MOTION_STRENGTH_STORAGE_KEY);
     if (!raw) return 100;
     const parsed = JSON.parse(raw) as { motionStrength?: number };
     if (typeof parsed.motionStrength === 'number' && Number.isFinite(parsed.motionStrength)) {
@@ -143,11 +142,8 @@ export default function App() {
   const [studioMode, setStudioMode] = useState<StudioMode>('live');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
   const [avatarVisible, setAvatarVisible] = useState<boolean>(true);
-  const [avatarRenderMode, setAvatarRenderMode] = useState<AvatarRenderMode>('sprite');
-  const [bodyActionMode, setBodyActionMode] = useState<BodyActionMode>('sway');
-  const [bodyMotionStrength, setBodyMotionStrength] = useState<number>(
-    loadInitialBodyMotionStrength,
-  );
+  const [avatarPose, setAvatarPose] = useState<AvatarPose>('normal');
+  const [motionStrength, setMotionStrength] = useState<number>(loadInitialMotionStrength);
   const [expressionMode, setExpressionMode] = useState<ExpressionMode>('normal');
   const [threshold, setThreshold] = useState<number>(18);
 
@@ -339,33 +335,29 @@ export default function App() {
     }, EPISODE_INTRO_DURATION_MS);
   }, []);
 
-  // Persist skeletal body rig motion strength to localStorage
+  // Persist organic sway motion strength to localStorage
   useEffect(() => {
     try {
       window.localStorage.setItem(
-        BODY_RIG_STORAGE_KEY,
-        JSON.stringify({ motionStrength: bodyMotionStrength }),
+        MOTION_STRENGTH_STORAGE_KEY,
+        JSON.stringify({ motionStrength }),
       );
     } catch {
       // Ignore storage errors
     }
-  }, [bodyMotionStrength]);
+  }, [motionStrength]);
 
-  const handleAvatarRenderModeChange = useCallback(
-    (mode: AvatarRenderMode) => {
-      setAvatarRenderMode(mode);
-      if (mode === 'live2d') {
+  const handleSelectPose = useCallback(
+    (pose: AvatarPose) => {
+      setAvatarPose(pose);
+      if (pose !== 'normal' && avatarVariant !== 'full') {
+        setActiveCameraPreset('full');
+        setAvatarVariant('full');
         setScale(CAMERA_PRESETS.full.framing.scale);
         setOffsetY(CAMERA_PRESETS.full.framing.offsetY);
-      } else {
-        const preset = activeCameraPreset ?? 'full';
-        const cfg = CAMERA_PRESETS[preset];
-        setAvatarVariant(cfg.variant);
-        setScale(cfg.framing.scale);
-        setOffsetY(cfg.framing.offsetY);
       }
     },
-    [activeCameraPreset],
+    [avatarVariant],
   );
 
   const {
@@ -384,14 +376,13 @@ export default function App() {
       customBgUrl,
       customImageFit,
       avatarVisible,
-      avatarRenderMode,
+      avatarPose,
+      motionStrength,
       avatarVariant,
       activeSprite,
       expressionMode,
       isTalking,
       volume,
-      bodyActionMode,
-      bodyMotionStrength,
       scale,
       offsetY,
       prediction,
@@ -600,6 +591,9 @@ export default function App() {
     setAvatarVariant(config.variant);
     setScale(config.framing.scale);
     setOffsetY(config.framing.offsetY);
+    if (preset !== 'full') {
+      setAvatarPose('normal');
+    }
   }, []);
 
   const handleScaleChange = useCallback((value: number) => {
@@ -802,14 +796,14 @@ export default function App() {
         selectCameraPreset('upper');
       } else if (keyLower === 'e') {
         selectCameraPreset('face');
-      } else if (keyLower === 'z' && avatarRenderMode === 'live2d') {
-        setBodyActionMode('sway');
-      } else if (keyLower === 'x' && avatarRenderMode === 'live2d') {
-        setBodyActionMode('appeal');
-      } else if (keyLower === 'c' && avatarRenderMode === 'live2d') {
-        setBodyActionMode('guts');
-      } else if (keyLower === 'v' && avatarRenderMode === 'live2d') {
-        setBodyActionMode('bow');
+      } else if (keyLower === 'z') {
+        handleSelectPose('normal');
+      } else if (keyLower === 'x') {
+        handleSelectPose('point');
+      } else if (keyLower === 'c') {
+        handleSelectPose('guts');
+      } else if (keyLower === 'v') {
+        handleSelectPose('think');
       } else if (event.key === 'ArrowRight' && flipVisible) {
         handleNextFlip();
       } else if (event.key === 'ArrowLeft' && flipVisible) {
@@ -822,9 +816,9 @@ export default function App() {
   }, [
     fullscreenMode,
     previewState,
-    avatarRenderMode,
     exitFullscreen,
     selectCameraPreset,
+    handleSelectPose,
     flipVisible,
     handleNextFlip,
     handlePrevFlip,
@@ -907,7 +901,7 @@ export default function App() {
                     : 'MIC STANDBY'}
             </span>
             <span className="shortcut-hint">
-              表情:<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 画角:<kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd>
+              ポーズ:<kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd> 表情:<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 画角:<kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd>
             </span>
           </div>
         </header>
@@ -952,15 +946,13 @@ export default function App() {
           onAspectRatioChange={setAspectRatio}
           avatarVisible={avatarVisible}
           onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
-          avatarRenderMode={avatarRenderMode}
-          onAvatarRenderModeChange={handleAvatarRenderModeChange}
+          avatarPose={avatarPose}
+          motionStrength={motionStrength}
           expressionMode={expressionMode}
           avatarVariant={avatarVariant}
           activeSprite={activeSprite}
           isTalking={isTalking}
           volume={volume}
-          bodyActionMode={bodyActionMode}
-          bodyMotionStrength={bodyMotionStrength}
           scale={scale}
           offsetY={offsetY}
           isSliderDragging={isSliderDragging}
@@ -986,12 +978,10 @@ export default function App() {
             onStudioModeChange={setStudioMode}
             avatarVisible={avatarVisible}
             onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
-            avatarRenderMode={avatarRenderMode}
-            onAvatarRenderModeChange={handleAvatarRenderModeChange}
-            bodyActionMode={bodyActionMode}
-            onBodyActionModeChange={setBodyActionMode}
-            bodyMotionStrength={bodyMotionStrength}
-            onBodyMotionStrengthChange={setBodyMotionStrength}
+            avatarPose={avatarPose}
+            onSelectPose={handleSelectPose}
+            motionStrength={motionStrength}
+            onMotionStrengthChange={setMotionStrength}
             expressionMode={expressionMode}
             onExpressionChange={setExpressionMode}
             activeCameraPreset={activeCameraPreset}

@@ -32,11 +32,10 @@ import { AivisTtsSection } from './AivisTtsSection';
 import { TitleTelopSection } from './TitleTelopSection';
 import type { UseAivisTtsResult } from '../hooks/useAivisTts';
 import {
-  BODY_ACTION_OPTIONS,
+  AVATAR_POSE_OPTIONS,
   CAMERA_PRESETS,
-  type AvatarRenderMode,
+  type AvatarPose,
   type BackgroundMode,
-  type BodyActionMode,
   type CameraPreset,
   type ChannelTitleSettings,
   type CustomImageFit,
@@ -54,12 +53,10 @@ interface ControlPanelProps {
   onStudioModeChange: (mode: StudioMode) => void;
   avatarVisible: boolean;
   onToggleAvatarVisible: () => void;
-  avatarRenderMode: AvatarRenderMode;
-  onAvatarRenderModeChange: (mode: AvatarRenderMode) => void;
-  bodyActionMode: BodyActionMode;
-  onBodyActionModeChange: (mode: BodyActionMode) => void;
-  bodyMotionStrength: number;
-  onBodyMotionStrengthChange: (value: number) => void;
+  avatarPose: AvatarPose;
+  onSelectPose: (pose: AvatarPose) => void;
+  motionStrength: number;
+  onMotionStrengthChange: (value: number) => void;
   expressionMode: ExpressionMode;
   onExpressionChange: (mode: ExpressionMode) => void;
   activeCameraPreset: CameraPreset | null;
@@ -137,12 +134,10 @@ export function ControlPanel({
   onStudioModeChange,
   avatarVisible,
   onToggleAvatarVisible,
-  avatarRenderMode,
-  onAvatarRenderModeChange,
-  bodyActionMode,
-  onBodyActionModeChange,
-  bodyMotionStrength,
-  onBodyMotionStrengthChange,
+  avatarPose,
+  onSelectPose,
+  motionStrength,
+  onMotionStrengthChange,
   expressionMode,
   onExpressionChange,
   activeCameraPreset,
@@ -403,11 +398,11 @@ export function ControlPanel({
         </section>
       )}
 
-      {/* 1. Avatar Render Mode, 3-Angle Presets & Live2D Rig Controls */}
+      {/* 1. Pose Switcher (Z/X/C/V), Organic Sway Strength & 3-Angle Camera Presets */}
       <section className="panel-section">
         <div className="section-heading">
           <Camera size={15} />
-          <h2>キャラ表示方式・画角</h2>
+          <h2>ポーズ・画角プリセット</h2>
           <button
             id="btn-panel-avatar-toggle"
             type="button"
@@ -421,88 +416,67 @@ export function ControlPanel({
           </button>
         </div>
 
-        {/* Display Mode Switcher: 1-Sheet Sprite vs Live2D-Style Layered Rig */}
-        <div className="rig-mode-switch" role="group" aria-label="表示方式切り替え">
-          <button
-            id="btn-panel-mode-sprite"
-            type="button"
-            className={`rig-mode-btn ${avatarRenderMode === 'sprite' ? 'is-active' : ''}`}
-            onClick={() => onAvatarRenderModeChange('sprite')}
-          >
-            <Layers size={13} />
-            <span>1枚絵モード</span>
-          </button>
-          <button
-            id="btn-panel-mode-live2d"
-            type="button"
-            className={`rig-mode-btn is-live2d ${avatarRenderMode === 'live2d' ? 'is-active' : ''}`}
-            onClick={() => onAvatarRenderModeChange('live2d')}
-          >
-            <Sparkles size={13} />
-            <span>Live2D風レイヤー</span>
-          </button>
+        {/* 4 Natural Hand-Drawn Pose Buttons (Z / X / C / V) */}
+        <div className="rig-controls-box">
+          <div className="rig-intensity-block">
+            <div className="rig-sub-header">
+              <span className="rig-sub-label">ポーズ切り替え（口パク＆体スウェイ連動）</span>
+              <span className="section-hint">Z / X / C / V</span>
+            </div>
+            <div className="body-action-grid" role="group" aria-label="ポーズ切り替え">
+              {AVATAR_POSE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.pose}
+                  id={`btn-pose-${opt.pose}`}
+                  type="button"
+                  className={`body-action-btn ${avatarPose === opt.pose ? 'is-active' : ''}`}
+                  onClick={() => onSelectPose(opt.pose)}
+                >
+                  <span className="kbd-chip">{opt.keyHint}</span>
+                  <span className="body-action-title">{opt.label}</span>
+                  <span className="body-action-sub">{opt.sub}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="slider-block">
+            <div className="slider-header">
+              <label htmlFor="slider-motion-strength">体スウェイ・動きの強さ</label>
+              <span className="mono-val">{motionStrength}%</span>
+            </div>
+            <input
+              id="slider-motion-strength"
+              type="range"
+              min={30}
+              max={160}
+              step={5}
+              value={motionStrength}
+              onChange={(e) => onMotionStrengthChange(Number(e.target.value))}
+            />
+          </div>
         </div>
 
-        {avatarRenderMode === 'live2d' ? (
-          <div className="rig-controls-box">
-            <div className="rig-intensity-block">
-              <div className="rig-sub-header">
-                <span className="rig-sub-label">体アクション / ポーズ（関節ボーン連動）</span>
-                <span className="section-hint">キー Z / X / C / V</span>
-              </div>
-              <div className="body-action-grid" role="group" aria-label="体アクション選択">
-                {BODY_ACTION_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.mode}
-                    id={`btn-body-action-${opt.mode}`}
-                    type="button"
-                    className={`body-action-btn ${bodyActionMode === opt.mode ? 'is-active' : ''}`}
-                    onClick={() => onBodyActionModeChange(opt.mode)}
-                  >
-                    <span className="kbd-chip">{opt.keyHint}</span>
-                    <span className="body-action-title">{opt.label}</span>
-                    <span className="body-action-sub">{opt.sub}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="slider-block">
-              <div className="slider-header">
-                <label htmlFor="slider-body-motion-strength">モーションの強さ（控えめ〜ダイナミック）</label>
-                <span className="mono-val">{bodyMotionStrength}%</span>
-              </div>
-              <input
-                id="slider-body-motion-strength"
-                type="range"
-                min={30}
-                max={160}
-                step={5}
-                value={bodyMotionStrength}
-                onChange={(e) => onBodyMotionStrengthChange(Number(e.target.value))}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="camera-preset-grid">
-            {CAMERA_KEYS.map((preset) => {
-              const meta = CAMERA_PRESETS[preset];
-              return (
-                <button
-                  key={preset}
-                  id={`btn-camera-${preset}`}
-                  type="button"
-                  className={`camera-preset-btn ${activeCameraPreset === preset ? 'is-active' : ''}`}
-                  onClick={() => onSelectCameraPreset(preset)}
-                >
-                  <span className="kbd-chip">{meta.keyHint}</span>
-                  <span className="camera-title">{meta.label}</span>
-                  <span className="camera-sub">{meta.description}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <div className="camera-preset-grid">
+          {CAMERA_KEYS.map((preset) => {
+            const meta = CAMERA_PRESETS[preset];
+            const isPresetActive =
+              activeCameraPreset === preset && (preset === 'full' || avatarPose === 'normal');
+            return (
+              <button
+                key={preset}
+                id={`btn-camera-${preset}`}
+                type="button"
+                className={`camera-preset-btn ${isPresetActive ? 'is-active' : ''}`}
+                onClick={() => onSelectCameraPreset(preset)}
+              >
+                <span className="kbd-chip">{meta.keyHint}</span>
+                <span className="camera-title">{meta.label}</span>
+                <span className="camera-sub">{meta.description}</span>
+              </button>
+            );
+          })}
+        </div>
 
         <div className="slider-block">
           <div className="slider-header">

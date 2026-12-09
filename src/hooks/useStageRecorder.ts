@@ -1,34 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AVATAR_BODY_RIG_PARTS,
+  AVATAR_POSE_SPRITES,
   AVATAR_SPRITE_KEYS,
   AVATAR_VARIANTS,
   AVATAR_VARIANT_SPRITES,
-  BODY_RIG_PART_KEYS,
   EPISODE_INTRO_DURATION_MS,
   OVERLAY_FRAMES,
+  SPECIAL_POSE_KEYS,
   type AspectRatio,
-  type AvatarRenderMode,
+  type AvatarPose,
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
-  type BodyActionMode,
-  type BodyRigPartKey,
   type CustomImageFit,
   type ExpressionMode,
   type FlipCard,
   type PredictionData,
+  type SpecialPoseKey,
   type TitleFontStyle,
   type TitleTelopSettings,
 } from '../types';
 import { pickPreferredVideoMime } from '../utils/videoExporter';
 import { splitMagicalTwoLines } from '../utils/magicalTextFit';
-import {
-  BODY_RIG_PIVOTS,
-  BODY_RIG_SIZE,
-  createBodyRigPhysicsState,
-  stepBodyRigPhysics,
-} from '../utils/live2dRigPhysics';
+import { computeAvatarSwayMotion, POSE_CROSSFADE_MS } from '../utils/avatarSwayMotion';
 
 export interface StageRecorderState {
   aspectRatio: AspectRatio;
@@ -36,14 +30,13 @@ export interface StageRecorderState {
   customBgUrl: string | null;
   customImageFit: CustomImageFit;
   avatarVisible: boolean;
-  avatarRenderMode: AvatarRenderMode;
+  avatarPose: AvatarPose;
+  motionStrength: number;
   avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
   expressionMode: ExpressionMode;
   isTalking: boolean;
   volume: number;
-  bodyActionMode: BodyActionMode;
-  bodyMotionStrength: number;
   scale: number;
   offsetY: number;
   prediction: PredictionData;
@@ -225,7 +218,13 @@ export function useStageRecorder(
     upper: {},
     closeup: {},
   });
-  const rigPartsMapRef = useRef<Partial<Record<BodyRigPartKey, HTMLImageElement>>>({});
+  const poseSpritesMapRef = useRef<
+    Record<SpecialPoseKey, { closed?: HTMLImageElement; open?: HTMLImageElement }>
+  >({
+    point: {},
+    guts: {},
+    think: {},
+  });
   const overlayFramesRef = useRef<{
     channel: HTMLImageElement | null;
     episode: HTMLImageElement | null;
@@ -237,9 +236,12 @@ export function useStageRecorder(
   const timerRef = useRef<number | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const prevTalkingRef = useRef(false);
-  const bounceStartRef = useRef(0);
+  const bounceStartRef = useRef(-10000);
+  const prevPoseRef = useRef<AvatarPose>(state.avatarPose);
+  const fadeFromPoseRef = useRef<AvatarPose | null>(null);
+  const poseChangedAtRef = useRef(-10000);
 
-  // Preload all 18 avatar sprites + 10 skeletal body rig parts + 2 magical overlay frames
+  // Preload all 18 avatar sprites + 6 standing pose sprites + 2 magical overlay frames
   useEffect(() => {
     AVATAR_VARIANTS.forEach((variant) => {
       AVATAR_SPRITE_KEYS.forEach((key) => {
@@ -250,11 +252,13 @@ export function useStageRecorder(
       });
     });
 
-    BODY_RIG_PART_KEYS.forEach((key) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = AVATAR_BODY_RIG_PARTS[key];
-      rigPartsMapRef.current[key] = img;
+    SPECIAL_POSE_KEYS.forEach((poseKey) => {
+      (['closed', 'open'] as const).forEach((mouth) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = AVATAR_POSE_SPRITES[poseKey][mouth];
+        poseSpritesMapRef.current[poseKey][mouth] = img;
+      });
     });
 
     const chImg = new Image();
@@ -281,16 +285,25 @@ export function useStageRecorder(
     };
   }, [state.customBgUrl]);
 
+  // Track pose switches for smooth crossfade + subtle pop-in bounce
+  useEffect(() => {
+    if (prevPoseRef.current !== state.avatarPose) {
+      fadeFromPoseRef.current = prevPoseRef.current;
+      prevPoseRef.current = state.avatarPose;
+      poseChangedAtRef.current = performance.now();
+    }
+  }, [state.avatarPose]);
+
   // Track speech-start bounce timestamp for canvas animation
   useEffect(() => {
-    if (!prevTalkingRef.current && state.isTalking && state.expressionMode === 'normal') {
+    if (!prevTalkingRef.current && state.isTalking) {
       const now = performance.now();
-      if (now - bounceStartRef.current > 420) {
+      if (now - bounceStartRef.current > 360) {
         bounceStartRef.current = now;
       }
     }
     prevTalkingRef.current = state.isTalking;
-  }, [state.isTalking, state.expressionMode]);
+  }, [state.isTalking]);
 
   // Clean up object URL on unmount
   useEffect(() => {
@@ -338,14 +351,25 @@ export function useStageRecorder(
       }
 
       const startTime = performance.now();
-      let lastFrameNow = startTime;
-      const rigPhysics = createBodyRigPhysicsState();
+
+      const resolvePoseImage = (
+        pose: AvatarPose,
+        cur: StageRecorderState,
+      ): { img: HTMLImageElement | undefined; isFull: boolean } => {
+        if (pose !== 'normal') {
+          const mouth = cur.isTalking ? 'open' : 'closed';
+          const poseImg = poseSpritesMapRef.current[pose]?.[mouth];
+          return { img: poseImg, isFull: true };
+        }
+        const variantSprites = spritesMapRef.current[cur.avatarVariant];
+        const img =
+          variantSprites[cur.activeSprite] ?? spritesMapRef.current.full[cur.activeSprite];
+        return { img, isFull: cur.avatarVariant === 'full' };
+      };
 
       const drawFrame = (now: number) => {
         const cur = stateRef.current;
         const t = (now - startTime) / 1000;
-        const dt = Math.max(0.001, (now - lastFrameNow) / 1000);
-        lastFrameNow = now;
 
         // 1. Background
         ctx.clearRect(0, 0, W, H);
@@ -402,97 +426,27 @@ export function useStageRecorder(
           ctx.fillRect(0, 0, W, H);
         }
 
-        // 2. Avatar Layer: Articulated Skeletal Full-Body Rig OR 1-Sheet Sprite Mode
-        if (cur.avatarVisible && cur.avatarRenderMode === 'live2d') {
-          const pose = stepBodyRigPhysics(rigPhysics, {
-            dt,
-            actionMode: cur.bodyActionMode,
-            motionStrength: cur.bodyMotionStrength,
+        // 2. Avatar Layer: Natural Standing Pose Sprites + 165ms Crossfade + Shared Organic Sway
+        if (cur.avatarVisible) {
+          const poseElapsedMs = now - poseChangedAtRef.current;
+          const motion = computeAvatarSwayMotion({
+            t,
+            pose: cur.avatarPose,
             expressionMode: cur.expressionMode,
-            activeSprite: cur.activeSprite,
             isTalking: cur.isTalking,
             volume: cur.volume,
+            motionStrength: cur.motionStrength,
+            posePopElapsedSec: poseElapsedMs / 1000,
+            talkBounceElapsedSec: (now - bounceStartRef.current) / 1000,
           });
 
-          const baseH = H * 0.78;
-          const baseW = baseH * (BODY_RIG_SIZE.w / BODY_RIG_SIZE.h);
-          const drawW = baseW * (cur.scale / 100);
-          const drawH = baseH * (cur.scale / 100);
-          const rigScale = drawH / BODY_RIG_SIZE.h;
-          const originX = (W - drawW) / 2;
-          const originY = H * 0.2 + (cur.offsetY / 100) * H;
-          const parts = rigPartsMapRef.current;
-
-          const drawRigImg = (key: BodyRigPartKey) => {
-            const im = parts[key];
-            if (im && im.complete && im.naturalWidth > 0) {
-              ctx.drawImage(im, 0, 0, BODY_RIG_SIZE.w, BODY_RIG_SIZE.h);
-            }
-          };
-
-          const withPivot = (
-            pivot: { x: number; y: number },
-            tx: number,
-            ty: number,
-            angleDeg: number,
-            sy: number,
-            fn: () => void,
+          const drawAvatarSpriteWithMotion = (
+            sprite: HTMLImageElement | undefined,
+            isFull: boolean,
+            alpha: number,
           ) => {
-            ctx.save();
-            ctx.translate(tx, ty);
-            ctx.translate(pivot.x, pivot.y);
-            if (angleDeg !== 0) ctx.rotate((angleDeg * Math.PI) / 180);
-            if (sy !== 1) ctx.scale(1, sy);
-            ctx.translate(-pivot.x, -pivot.y);
-            fn();
-            ctx.restore();
-          };
-
-          ctx.save();
-          ctx.translate(originX, originY);
-          ctx.scale(rigScale, rigScale);
-
-          // Root Bone (Feet Pivot): Lower Body + Hierarchical Upper Body
-          withPivot(
-            BODY_RIG_PIVOTS.feet,
-            pose.rootX,
-            pose.rootY,
-            pose.lowerTilt,
-            pose.rootScaleY,
-            () => {
-              drawRigImg('lower_body');
-
-              // Upper Body Bone (Waist Pivot): Arms (behind) -> Torso -> Solid Head
-              withPivot(
-                BODY_RIG_PIVOTS.waist,
-                0,
-                pose.torsoY,
-                pose.torsoAngle,
-                pose.torsoScaleY,
-                () => {
-                  withPivot(BODY_RIG_PIVOTS.shoulderLeft, 0, 0, pose.armLeftAngle, 1, () =>
-                    drawRigImg('arm_left'),
-                  );
-                  withPivot(BODY_RIG_PIVOTS.shoulderRight, 0, 0, pose.armRightAngle, 1, () =>
-                    drawRigImg('arm_right'),
-                  );
-                  drawRigImg('torso');
-                  withPivot(BODY_RIG_PIVOTS.neck, 0, pose.headY, pose.headAngle, 1, () =>
-                    drawRigImg(pose.headKey),
-                  );
-                },
-              );
-            },
-          );
-
-          ctx.restore();
-        } else if (cur.avatarVisible) {
-          const variantSprites = spritesMapRef.current[cur.avatarVariant];
-          const sprite =
-            variantSprites[cur.activeSprite] ?? spritesMapRef.current.full[cur.activeSprite];
-          if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+            if (!sprite || !sprite.complete || sprite.naturalWidth <= 0 || alpha <= 0.01) return;
             const isLandscape = W > H;
-            const isFull = cur.avatarVariant === 'full';
             const baseH = isFull
               ? H * 0.78
               : isLandscape
@@ -504,34 +458,35 @@ export function useStageRecorder(
             const scaledW = baseW * (cur.scale / 100);
             const scaledH = baseH * (cur.scale / 100);
 
-            let motionY = 0;
-            let motionRot = 0;
-            if (cur.expressionMode === 'happy') {
-              motionY = -Math.abs(Math.sin(t * Math.PI * 1.75)) * (H * 0.018);
-              motionRot = Math.sin(t * Math.PI * 1.75) * 0.016;
-            } else if (cur.expressionMode === 'thinking') {
-              motionY = Math.sin(t * 1.4) * (H * 0.004);
-              motionRot = Math.sin(t * 1.4) * 0.008;
-            } else {
-              motionY = -Math.sin(t * 1.65) * (H * 0.006);
-            }
-
-            // Talk pop bounce
-            const bounceElapsed = (now - bounceStartRef.current) / 1000;
-            if (bounceElapsed >= 0 && bounceElapsed < 0.28) {
-              motionY -= Math.sin((bounceElapsed / 0.28) * Math.PI) * (H * 0.016);
-            }
-
-            const topY = isFull
-              ? H * 0.2 + (cur.offsetY / 100) * H + motionY
-              : H - scaledH + (cur.offsetY / 100) * H + motionY;
-            const centerX = W / 2;
+            const baseTopY = isFull
+              ? H * 0.2 + (cur.offsetY / 100) * H
+              : H - scaledH + (cur.offsetY / 100) * H;
+            const pivotX = W / 2 + (motion.xPct / 100) * scaledW;
+            const pivotY = baseTopY + scaledH + (motion.yPct / 100) * scaledH;
 
             ctx.save();
-            ctx.translate(centerX, topY + scaledH / 2);
-            ctx.rotate(motionRot);
-            ctx.drawImage(sprite, -scaledW / 2, -scaledH / 2, scaledW, scaledH);
+            ctx.globalAlpha *= alpha;
+            ctx.translate(pivotX, pivotY);
+            ctx.rotate((motion.rotDeg * Math.PI) / 180);
+            ctx.scale(motion.scaleX, motion.scaleY);
+            ctx.drawImage(sprite, -scaledW / 2, -scaledH, scaledW, scaledH);
             ctx.restore();
+          };
+
+          const currResolved = resolvePoseImage(cur.avatarPose, cur);
+          const fadeFrom = fadeFromPoseRef.current;
+          if (
+            fadeFrom &&
+            fadeFrom !== cur.avatarPose &&
+            poseElapsedMs >= 0 &&
+            poseElapsedMs < POSE_CROSSFADE_MS
+          ) {
+            const p = poseElapsedMs / POSE_CROSSFADE_MS;
+            const prevResolved = resolvePoseImage(fadeFrom, cur);
+            drawAvatarSpriteWithMotion(prevResolved.img, prevResolved.isFull, 1 - p);
+            drawAvatarSpriteWithMotion(currResolved.img, currResolved.isFull, p);
+          } else {
+            drawAvatarSpriteWithMotion(currResolved.img, currResolved.isFull, 1);
           }
         }
 

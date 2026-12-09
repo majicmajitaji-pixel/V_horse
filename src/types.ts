@@ -188,58 +188,38 @@ export interface TitleTelopSettings {
 
 export const EPISODE_INTRO_DURATION_MS = 4000;
 
-export type AvatarRenderMode = 'sprite' | 'live2d';
+export type AvatarPose = 'normal' | 'point' | 'guts' | 'think';
 
-export type BodyActionMode = 'sway' | 'appeal' | 'guts' | 'bow';
+export type SpecialPoseKey = Exclude<AvatarPose, 'normal'>;
 
-export const BODY_ACTION_OPTIONS: Array<{
-  mode: BodyActionMode;
+export const SPECIAL_POSE_KEYS: SpecialPoseKey[] = ['point', 'guts', 'think'];
+
+export const AVATAR_POSE_OPTIONS: Array<{
+  pose: AvatarPose;
   label: string;
   sub: string;
   keyHint: string;
 }> = [
-  { mode: 'sway', label: '通常ゆらゆら', sub: 'アイドル揺れ＋身振り', keyHint: 'Z' },
-  { mode: 'appeal', label: 'アピール手振り', sub: '腕を上げて元気よく振る', keyHint: 'X' },
-  { mode: 'guts', label: 'ガッツポーズ', sub: '的中！両腕上げジャンプ', keyHint: 'C' },
-  { mode: 'bow', label: 'うなずき / お辞儀', sub: '挨拶・締めカット用', keyHint: 'V' },
+  { pose: 'normal', label: '通常', sub: '自動まばたき＋口パク', keyHint: 'Z' },
+  { pose: 'point', label: '指差し解説', sub: 'ここがポイント！', keyHint: 'X' },
+  { pose: 'guts', label: 'ガッツポーズ', sub: '的中！本命はコレ！', keyHint: 'C' },
+  { pose: 'think', label: '考えポーズ', sub: 'うーん、展開は…', keyHint: 'V' },
 ];
 
-export type BodyRigPartKey =
-  | 'lower_body'
-  | 'torso'
-  | 'arm_left'
-  | 'arm_right'
-  | 'head_neutral_closed'
-  | 'head_neutral_open'
-  | 'head_blink_closed'
-  | 'head_blink_open'
-  | 'head_happy_open'
-  | 'head_thinking_closed';
-
-export const BODY_RIG_PART_KEYS: BodyRigPartKey[] = [
-  'lower_body',
-  'torso',
-  'arm_left',
-  'arm_right',
-  'head_neutral_closed',
-  'head_neutral_open',
-  'head_blink_closed',
-  'head_blink_open',
-  'head_happy_open',
-  'head_thinking_closed',
-];
-
-export const AVATAR_BODY_RIG_PARTS: Record<BodyRigPartKey, string> = {
-  lower_body: `${BASE_URL}avatar/body_rig/lower_body.png`,
-  torso: `${BASE_URL}avatar/body_rig/torso.png`,
-  arm_left: `${BASE_URL}avatar/body_rig/arm_left.png`,
-  arm_right: `${BASE_URL}avatar/body_rig/arm_right.png`,
-  head_neutral_closed: `${BASE_URL}avatar/body_rig/head_neutral_closed.png`,
-  head_neutral_open: `${BASE_URL}avatar/body_rig/head_neutral_open.png`,
-  head_blink_closed: `${BASE_URL}avatar/body_rig/head_blink_closed.png`,
-  head_blink_open: `${BASE_URL}avatar/body_rig/head_blink_open.png`,
-  head_happy_open: `${BASE_URL}avatar/body_rig/head_happy_open.png`,
-  head_thinking_closed: `${BASE_URL}avatar/body_rig/head_thinking_closed.png`,
+export const AVATAR_POSE_SPRITES: Record<SpecialPoseKey, { closed: string; open: string }> = {
+  point: {
+    closed: `${BASE_URL}avatar/poses/point_closed.png`,
+    open: `${BASE_URL}avatar/poses/point_open.png`,
+  },
+  guts: {
+    closed: `${BASE_URL}avatar/poses/guts_closed.png`,
+    open: `${BASE_URL}avatar/poses/guts_open.png`,
+  },
+  think: {
+    closed: `${BASE_URL}avatar/poses/think_closed.png`,
+    open: `${BASE_URL}avatar/poses/think_open.png`,
+  },
 };
+
 
 
