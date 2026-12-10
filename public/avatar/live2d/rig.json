@@ -1,0 +1,1015 @@
+{
+  "version": 1,
+  "character": "umame_jockey_vhorse",
+  "canvas": {
+    "width": 1024,
+    "height": 1024
+  },
+  "anchors": {
+    "bodyPivot": {
+      "x": 512,
+      "y": 950
+    },
+    "neckPivot": {
+      "x": 512,
+      "y": 642
+    },
+    "headPivot": {
+      "x": 512,
+      "y": 562
+    },
+    "faceCenter": {
+      "x": 512,
+      "y": 420
+    },
+    "eyeRCenter": {
+      "x": 423,
+      "y": 412
+    },
+    "eyeLCenter": {
+      "x": 600,
+      "y": 412
+    },
+    "mouthCenter": {
+      "x": 512,
+      "y": 526
+    }
+  },
+  "parts": [
+    {
+      "id": "back_hair",
+      "group": "hair",
+      "zIndex": 0,
+      "src": "./avatar/live2d/parts/back_hair.png",
+      "bounds": {
+        "x": 231,
+        "y": 80,
+        "w": 559,
+        "h": 560
+      },
+      "pivot": {
+        "x": 0.5027,
+        "y": 0.3214
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 260
+      },
+      "meshCols": 16,
+      "meshRows": 14,
+      "parallax": -0.35,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "arm_R",
+      "group": "body",
+      "zIndex": 1,
+      "src": "./avatar/live2d/parts/arm_R.png",
+      "bounds": {
+        "x": 112,
+        "y": 672,
+        "w": 218,
+        "h": 352
+      },
+      "pivot": {
+        "x": 0.7936,
+        "y": 0.0795
+      },
+      "pivotCanvas": {
+        "x": 285,
+        "y": 700
+      },
+      "meshCols": 10,
+      "meshRows": 14,
+      "parallax": -0.15,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "arm_L",
+      "group": "body",
+      "zIndex": 2,
+      "src": "./avatar/live2d/parts/arm_L.png",
+      "bounds": {
+        "x": 695,
+        "y": 673,
+        "w": 213,
+        "h": 351
+      },
+      "pivot": {
+        "x": 0.2066,
+        "y": 0.0769
+      },
+      "pivotCanvas": {
+        "x": 739,
+        "y": 700
+      },
+      "meshCols": 10,
+      "meshRows": 14,
+      "parallax": -0.15,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "body_inner",
+      "group": "body",
+      "zIndex": 3,
+      "src": "./avatar/live2d/parts/body_inner.png",
+      "bounds": {
+        "x": 267,
+        "y": 505,
+        "w": 491,
+        "h": 519
+      },
+      "pivot": {
+        "x": 0.499,
+        "y": 0.7996
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 920
+      },
+      "meshCols": 16,
+      "meshRows": 36,
+      "parallax": 0.0,
+      "stencilRole": "write",
+      "stencilRef": 4
+    },
+    {
+      "id": "neck_shadow",
+      "group": "body",
+      "zIndex": 4,
+      "src": "./avatar/live2d/parts/neck_shadow.png",
+      "bounds": {
+        "x": 451,
+        "y": 538,
+        "w": 123,
+        "h": 88
+      },
+      "pivot": {
+        "x": 0.4959,
+        "y": 0.5455
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 586
+      },
+      "meshCols": 6,
+      "meshRows": 4,
+      "parallax": 0.12,
+      "stencilRole": "clip",
+      "stencilRef": 4
+    },
+    {
+      "id": "chest_ribbon",
+      "group": "accessory",
+      "zIndex": 5,
+      "src": "./avatar/live2d/parts/chest_ribbon.png",
+      "bounds": {
+        "x": 367,
+        "y": 650,
+        "w": 291,
+        "h": 199
+      },
+      "pivot": {
+        "x": 0.4983,
+        "y": 0.3417
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 718
+      },
+      "meshCols": 10,
+      "meshRows": 10,
+      "parallax": 0.28,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "ear_R",
+      "group": "head",
+      "zIndex": 6,
+      "src": "./avatar/live2d/parts/ear_R.png",
+      "bounds": {
+        "x": 318,
+        "y": 374,
+        "w": 64,
+        "h": 122
+      },
+      "pivot": {
+        "x": 0.5938,
+        "y": 0.5246
+      },
+      "pivotCanvas": {
+        "x": 356,
+        "y": 438
+      },
+      "meshCols": 4,
+      "meshRows": 4,
+      "parallax": -0.72,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "ear_L",
+      "group": "head",
+      "zIndex": 7,
+      "src": "./avatar/live2d/parts/ear_L.png",
+      "bounds": {
+        "x": 643,
+        "y": 374,
+        "w": 63,
+        "h": 122
+      },
+      "pivot": {
+        "x": 0.3968,
+        "y": 0.5246
+      },
+      "pivotCanvas": {
+        "x": 668,
+        "y": 438
+      },
+      "meshCols": 4,
+      "meshRows": 4,
+      "parallax": -0.72,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "earring_R",
+      "group": "accessory",
+      "zIndex": 8,
+      "src": "./avatar/live2d/parts/earring_R.png",
+      "bounds": {
+        "x": 347,
+        "y": 475,
+        "w": 53,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.4151,
+        "y": 0.1354
+      },
+      "pivotCanvas": {
+        "x": 369,
+        "y": 488
+      },
+      "meshCols": 4,
+      "meshRows": 8,
+      "parallax": -0.58,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "earring_L",
+      "group": "accessory",
+      "zIndex": 9,
+      "src": "./avatar/live2d/parts/earring_L.png",
+      "bounds": {
+        "x": 624,
+        "y": 475,
+        "w": 54,
+        "h": 96
+      },
+      "pivot": {
+        "x": 0.5741,
+        "y": 0.1354
+      },
+      "pivotCanvas": {
+        "x": 655,
+        "y": 488
+      },
+      "meshCols": 4,
+      "meshRows": 8,
+      "parallax": -0.58,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "face_base",
+      "group": "head",
+      "zIndex": 10,
+      "src": "./avatar/live2d/parts/face_base.png",
+      "bounds": {
+        "x": 326,
+        "y": 128,
+        "w": 372,
+        "h": 476
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.6029
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 415
+      },
+      "meshCols": 14,
+      "meshRows": 14,
+      "parallax": 0.0,
+      "stencilRole": "write",
+      "stencilRef": 5
+    },
+    {
+      "id": "nose",
+      "group": "face",
+      "zIndex": 11,
+      "src": "./avatar/live2d/parts/nose.png",
+      "bounds": {
+        "x": 494,
+        "y": 448,
+        "w": 36,
+        "h": 40
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.45
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 466
+      },
+      "meshCols": 2,
+      "meshRows": 2,
+      "parallax": 1.24,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "eye_R_sclera",
+      "group": "face",
+      "zIndex": 12,
+      "src": "./avatar/live2d/parts/eye_R_sclera.png",
+      "bounds": {
+        "x": 369,
+        "y": 370,
+        "w": 109,
+        "h": 86
+      },
+      "pivot": {
+        "x": 0.4954,
+        "y": 0.4884
+      },
+      "pivotCanvas": {
+        "x": 423,
+        "y": 412
+      },
+      "meshCols": 8,
+      "meshRows": 4,
+      "parallax": 0.72,
+      "stencilRole": "write",
+      "stencilRef": 1
+    },
+    {
+      "id": "eye_L_sclera",
+      "group": "face",
+      "zIndex": 13,
+      "src": "./avatar/live2d/parts/eye_L_sclera.png",
+      "bounds": {
+        "x": 545,
+        "y": 370,
+        "w": 110,
+        "h": 86
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.4884
+      },
+      "pivotCanvas": {
+        "x": 600,
+        "y": 412
+      },
+      "meshCols": 8,
+      "meshRows": 4,
+      "parallax": 0.72,
+      "stencilRole": "write",
+      "stencilRef": 2
+    },
+    {
+      "id": "eye_R_iris",
+      "group": "face",
+      "zIndex": 14,
+      "src": "./avatar/live2d/parts/eye_R_iris.png",
+      "bounds": {
+        "x": 386,
+        "y": 376,
+        "w": 77,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.4935,
+        "y": 0.4643
+      },
+      "pivotCanvas": {
+        "x": 424,
+        "y": 415
+      },
+      "meshCols": 6,
+      "meshRows": 6,
+      "parallax": 0.85,
+      "stencilRole": "clip",
+      "stencilRef": 1
+    },
+    {
+      "id": "eye_L_iris",
+      "group": "face",
+      "zIndex": 15,
+      "src": "./avatar/live2d/parts/eye_L_iris.png",
+      "bounds": {
+        "x": 561,
+        "y": 376,
+        "w": 77,
+        "h": 84
+      },
+      "pivot": {
+        "x": 0.4935,
+        "y": 0.4643
+      },
+      "pivotCanvas": {
+        "x": 599,
+        "y": 415
+      },
+      "meshCols": 6,
+      "meshRows": 6,
+      "parallax": 0.85,
+      "stencilRole": "clip",
+      "stencilRef": 2
+    },
+    {
+      "id": "eye_R_highlight_sub",
+      "group": "face",
+      "zIndex": 16,
+      "src": "./avatar/live2d/parts/eye_R_highlight_sub.png",
+      "bounds": {
+        "x": 391,
+        "y": 406,
+        "w": 66,
+        "h": 42
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.2143
+      },
+      "pivotCanvas": {
+        "x": 424,
+        "y": 415
+      },
+      "meshCols": 4,
+      "meshRows": 4,
+      "parallax": 0.92,
+      "stencilRole": "clip",
+      "stencilRef": 1
+    },
+    {
+      "id": "eye_L_highlight_sub",
+      "group": "face",
+      "zIndex": 17,
+      "src": "./avatar/live2d/parts/eye_L_highlight_sub.png",
+      "bounds": {
+        "x": 567,
+        "y": 414,
+        "w": 60,
+        "h": 34
+      },
+      "pivot": {
+        "x": 0.5333,
+        "y": 0.0294
+      },
+      "pivotCanvas": {
+        "x": 599,
+        "y": 415
+      },
+      "meshCols": 4,
+      "meshRows": 4,
+      "parallax": 0.92,
+      "stencilRole": "clip",
+      "stencilRef": 2
+    },
+    {
+      "id": "eye_R_highlight_main",
+      "group": "face",
+      "zIndex": 18,
+      "src": "./avatar/live2d/parts/eye_R_highlight_main.png",
+      "bounds": {
+        "x": 391,
+        "y": 381,
+        "w": 49,
+        "h": 44
+      },
+      "pivot": {
+        "x": 0.6735,
+        "y": 0.7727
+      },
+      "pivotCanvas": {
+        "x": 424,
+        "y": 415
+      },
+      "meshCols": 4,
+      "meshRows": 4,
+      "parallax": 0.96,
+      "stencilRole": "clip",
+      "stencilRef": 1
+    },
+    {
+      "id": "eye_L_highlight_main",
+      "group": "face",
+      "zIndex": 19,
+      "src": "./avatar/live2d/parts/eye_L_highlight_main.png",
+      "bounds": {
+        "x": 570,
+        "y": 382,
+        "w": 36,
+        "h": 35
+      },
+      "pivot": {
+        "x": 0.8056,
+        "y": 0.9429
+      },
+      "pivotCanvas": {
+        "x": 599,
+        "y": 415
+      },
+      "meshCols": 4,
+      "meshRows": 4,
+      "parallax": 0.96,
+      "stencilRole": "clip",
+      "stencilRef": 2
+    },
+    {
+      "id": "eye_R_lashes_lower",
+      "group": "face",
+      "zIndex": 20,
+      "src": "./avatar/live2d/parts/eye_R_lashes_lower.png",
+      "bounds": {
+        "x": 381,
+        "y": 434,
+        "w": 85,
+        "h": 25
+      },
+      "pivot": {
+        "x": 0.4941,
+        "y": 0.4
+      },
+      "pivotCanvas": {
+        "x": 423,
+        "y": 444
+      },
+      "meshCols": 6,
+      "meshRows": 2,
+      "parallax": 0.78,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "eye_L_lashes_lower",
+      "group": "face",
+      "zIndex": 21,
+      "src": "./avatar/live2d/parts/eye_L_lashes_lower.png",
+      "bounds": {
+        "x": 558,
+        "y": 434,
+        "w": 85,
+        "h": 25
+      },
+      "pivot": {
+        "x": 0.4941,
+        "y": 0.4
+      },
+      "pivotCanvas": {
+        "x": 600,
+        "y": 444
+      },
+      "meshCols": 6,
+      "meshRows": 2,
+      "parallax": 0.78,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "eye_R_lashes_upper",
+      "group": "face",
+      "zIndex": 22,
+      "src": "./avatar/live2d/parts/eye_R_lashes_upper.png",
+      "bounds": {
+        "x": 364,
+        "y": 362,
+        "w": 110,
+        "h": 69
+      },
+      "pivot": {
+        "x": 0.5364,
+        "y": 0.3188
+      },
+      "pivotCanvas": {
+        "x": 423,
+        "y": 384
+      },
+      "meshCols": 8,
+      "meshRows": 4,
+      "parallax": 0.82,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "eye_L_lashes_upper",
+      "group": "face",
+      "zIndex": 23,
+      "src": "./avatar/live2d/parts/eye_L_lashes_upper.png",
+      "bounds": {
+        "x": 550,
+        "y": 362,
+        "w": 110,
+        "h": 69
+      },
+      "pivot": {
+        "x": 0.4545,
+        "y": 0.3188
+      },
+      "pivotCanvas": {
+        "x": 600,
+        "y": 384
+      },
+      "meshCols": 8,
+      "meshRows": 4,
+      "parallax": 0.82,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "eye_R_crease",
+      "group": "face",
+      "zIndex": 24,
+      "src": "./avatar/live2d/parts/eye_R_crease.png",
+      "bounds": {
+        "x": 379,
+        "y": 361,
+        "w": 89,
+        "h": 29
+      },
+      "pivot": {
+        "x": 0.4944,
+        "y": 0.2414
+      },
+      "pivotCanvas": {
+        "x": 423,
+        "y": 368
+      },
+      "meshCols": 6,
+      "meshRows": 2,
+      "parallax": 0.78,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "eye_L_crease",
+      "group": "face",
+      "zIndex": 25,
+      "src": "./avatar/live2d/parts/eye_L_crease.png",
+      "bounds": {
+        "x": 556,
+        "y": 361,
+        "w": 89,
+        "h": 29
+      },
+      "pivot": {
+        "x": 0.4944,
+        "y": 0.2414
+      },
+      "pivotCanvas": {
+        "x": 600,
+        "y": 368
+      },
+      "meshCols": 6,
+      "meshRows": 2,
+      "parallax": 0.78,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "eye_R_closed",
+      "group": "face",
+      "zIndex": 26,
+      "src": "./avatar/live2d/parts/eye_R_closed.png",
+      "bounds": {
+        "x": 369,
+        "y": 386,
+        "w": 105,
+        "h": 51
+      },
+      "pivot": {
+        "x": 0.5143,
+        "y": 0.5098
+      },
+      "pivotCanvas": {
+        "x": 423,
+        "y": 412
+      },
+      "meshCols": 8,
+      "meshRows": 4,
+      "parallax": 0.82,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "eye_L_closed",
+      "group": "face",
+      "zIndex": 27,
+      "src": "./avatar/live2d/parts/eye_L_closed.png",
+      "bounds": {
+        "x": 550,
+        "y": 385,
+        "w": 105,
+        "h": 51
+      },
+      "pivot": {
+        "x": 0.4762,
+        "y": 0.5294
+      },
+      "pivotCanvas": {
+        "x": 600,
+        "y": 412
+      },
+      "meshCols": 8,
+      "meshRows": 4,
+      "parallax": 0.82,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "mouth_cavity",
+      "group": "face",
+      "zIndex": 28,
+      "src": "./avatar/live2d/parts/mouth_cavity.png",
+      "bounds": {
+        "x": 467,
+        "y": 499,
+        "w": 91,
+        "h": 63
+      },
+      "pivot": {
+        "x": 0.4945,
+        "y": 0.4286
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 526
+      },
+      "meshCols": 8,
+      "meshRows": 6,
+      "parallax": 0.92,
+      "stencilRole": "write",
+      "stencilRef": 3
+    },
+    {
+      "id": "mouth_tongue",
+      "group": "face",
+      "zIndex": 29,
+      "src": "./avatar/live2d/parts/mouth_tongue.png",
+      "bounds": {
+        "x": 471,
+        "y": 505,
+        "w": 83,
+        "h": 57
+      },
+      "pivot": {
+        "x": 0.494,
+        "y": 0.5439
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 536
+      },
+      "meshCols": 6,
+      "meshRows": 4,
+      "parallax": 0.92,
+      "stencilRole": "clip",
+      "stencilRef": 3
+    },
+    {
+      "id": "mouth_teeth",
+      "group": "face",
+      "zIndex": 30,
+      "src": "./avatar/live2d/parts/mouth_teeth.png",
+      "bounds": {
+        "x": 467,
+        "y": 499,
+        "w": 91,
+        "h": 31
+      },
+      "pivot": {
+        "x": 0.4945,
+        "y": 0.4516
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 513
+      },
+      "meshCols": 6,
+      "meshRows": 2,
+      "parallax": 0.94,
+      "stencilRole": "clip",
+      "stencilRef": 3
+    },
+    {
+      "id": "mouth_lip_open",
+      "group": "face",
+      "zIndex": 31,
+      "src": "./avatar/live2d/parts/mouth_lip_open.png",
+      "bounds": {
+        "x": 467,
+        "y": 499,
+        "w": 91,
+        "h": 63
+      },
+      "pivot": {
+        "x": 0.4945,
+        "y": 0.4286
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 526
+      },
+      "meshCols": 8,
+      "meshRows": 6,
+      "parallax": 0.96,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "mouth_closed",
+      "group": "face",
+      "zIndex": 32,
+      "src": "./avatar/live2d/parts/mouth_closed.png",
+      "bounds": {
+        "x": 472,
+        "y": 513,
+        "w": 81,
+        "h": 28
+      },
+      "pivot": {
+        "x": 0.4938,
+        "y": 0.4643
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 526
+      },
+      "meshCols": 8,
+      "meshRows": 4,
+      "parallax": 0.96,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "brow_R",
+      "group": "face",
+      "zIndex": 33,
+      "src": "./avatar/live2d/parts/brow_R.png",
+      "bounds": {
+        "x": 373,
+        "y": 324,
+        "w": 97,
+        "h": 32
+      },
+      "pivot": {
+        "x": 0.5155,
+        "y": 0.4375
+      },
+      "pivotCanvas": {
+        "x": 423,
+        "y": 338
+      },
+      "meshCols": 8,
+      "meshRows": 2,
+      "parallax": 0.86,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "brow_L",
+      "group": "face",
+      "zIndex": 34,
+      "src": "./avatar/live2d/parts/brow_L.png",
+      "bounds": {
+        "x": 554,
+        "y": 324,
+        "w": 97,
+        "h": 32
+      },
+      "pivot": {
+        "x": 0.4742,
+        "y": 0.4375
+      },
+      "pivotCanvas": {
+        "x": 600,
+        "y": 338
+      },
+      "meshCols": 8,
+      "meshRows": 2,
+      "parallax": 0.86,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "hair_side_R",
+      "group": "hair",
+      "zIndex": 35,
+      "src": "./avatar/live2d/parts/hair_side_R.png",
+      "bounds": {
+        "x": 231,
+        "y": 229,
+        "w": 157,
+        "h": 395
+      },
+      "pivot": {
+        "x": 0.758,
+        "y": 0.1038
+      },
+      "pivotCanvas": {
+        "x": 350,
+        "y": 270
+      },
+      "meshCols": 10,
+      "meshRows": 14,
+      "parallax": 0.42,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "hair_side_L",
+      "group": "hair",
+      "zIndex": 36,
+      "src": "./avatar/live2d/parts/hair_side_L.png",
+      "bounds": {
+        "x": 637,
+        "y": 229,
+        "w": 153,
+        "h": 370
+      },
+      "pivot": {
+        "x": 0.2418,
+        "y": 0.1108
+      },
+      "pivotCanvas": {
+        "x": 674,
+        "y": 270
+      },
+      "meshCols": 10,
+      "meshRows": 14,
+      "parallax": 0.42,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "hair_bangs",
+      "group": "hair",
+      "zIndex": 37,
+      "src": "./avatar/live2d/parts/hair_bangs.png",
+      "bounds": {
+        "x": 272,
+        "y": 92,
+        "w": 480,
+        "h": 532
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.2406
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 220
+      },
+      "meshCols": 14,
+      "meshRows": 12,
+      "parallax": 0.56,
+      "stencilRole": "none",
+      "stencilRef": 0
+    },
+    {
+      "id": "jockey_hat",
+      "group": "accessory",
+      "zIndex": 38,
+      "src": "./avatar/live2d/parts/jockey_hat.png",
+      "bounds": {
+        "x": 271,
+        "y": 18,
+        "w": 482,
+        "h": 298
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.6443
+      },
+      "pivotCanvas": {
+        "x": 512,
+        "y": 210
+      },
+      "meshCols": 12,
+      "meshRows": 10,
+      "parallax": 0.45,
+      "stencilRole": "none",
+      "stencilRef": 0
+    }
+  ]
+}

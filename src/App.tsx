@@ -17,9 +17,14 @@ import {
 } from './utils/clipStorage';
 import { exportMergedTimelineVideo } from './utils/videoExporter';
 import {
+  DEFAULT_LIVE2D_SETTINGS,
+  type Live2DStudioSettings,
+} from './live2d/types';
+import {
   CAMERA_PRESETS,
   EPISODE_INTRO_DURATION_MS,
   type AspectRatio,
+  type AvatarEngineMode,
   type AvatarPose,
   type AvatarSpriteKey,
   type AvatarVariant,
@@ -40,6 +45,7 @@ import {
 
 const TITLE_TELOPS_STORAGE_KEY = 'vhorse_title_telops_v1';
 const MOTION_STRENGTH_STORAGE_KEY = 'vhorse_motion_strength_v1';
+const LIVE2D_SETTINGS_STORAGE_KEY = 'vhorse_live2d_settings_v1';
 
 function loadInitialMotionStrength(): number {
   if (typeof window === 'undefined') return 100;
@@ -53,6 +59,25 @@ function loadInitialMotionStrength(): number {
     return 100;
   } catch {
     return 100;
+  }
+}
+
+function loadInitialLive2DSettings(): Live2DStudioSettings {
+  if (typeof window === 'undefined') return DEFAULT_LIVE2D_SETTINGS;
+  try {
+    const raw = window.localStorage.getItem(LIVE2D_SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_LIVE2D_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<Live2DStudioSettings>;
+    return {
+      ...DEFAULT_LIVE2D_SETTINGS,
+      ...parsed,
+      manualAngles: {
+        ...DEFAULT_LIVE2D_SETTINGS.manualAngles,
+        ...(parsed.manualAngles ?? {}),
+      },
+    };
+  } catch {
+    return DEFAULT_LIVE2D_SETTINGS;
   }
 }
 
@@ -142,6 +167,11 @@ export default function App() {
   const [studioMode, setStudioMode] = useState<StudioMode>('live');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
   const [avatarVisible, setAvatarVisible] = useState<boolean>(true);
+  const [avatarEngine, setAvatarEngine] = useState<AvatarEngineMode>('2d-pose');
+  const [live2dSettings, setLive2DSettings] = useState<Live2DStudioSettings>(
+    loadInitialLive2DSettings,
+  );
+  const live2dCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [avatarPose, setAvatarPose] = useState<AvatarPose>('normal');
   const [motionStrength, setMotionStrength] = useState<number>(loadInitialMotionStrength);
   const [expressionMode, setExpressionMode] = useState<ExpressionMode>('normal');
@@ -347,6 +377,57 @@ export default function App() {
     }
   }, [motionStrength]);
 
+  // Persist Live2D WebGL2 studio settings to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LIVE2D_SETTINGS_STORAGE_KEY, JSON.stringify(live2dSettings));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [live2dSettings]);
+
+  const handleAvatarEngineChange = useCallback(
+    (engine: AvatarEngineMode) => {
+      setAvatarEngine(engine);
+      if (engine === 'live2d-webgl2') {
+        setScale(100);
+        setOffsetY(0);
+      } else {
+        const preset = activeCameraPreset ?? 'full';
+        const cfg = CAMERA_PRESETS[preset];
+        setAvatarVariant(cfg.variant);
+        setScale(cfg.framing.scale);
+        setOffsetY(cfg.framing.offsetY);
+      }
+    },
+    [activeCameraPreset],
+  );
+
+  const handleUpdateLive2DSettings = useCallback((patch: Partial<Live2DStudioSettings>) => {
+    setLive2DSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleUpdateLive2DManualAngles = useCallback(
+    (patch: Partial<Live2DStudioSettings['manualAngles']>) => {
+      setLive2DSettings((prev) => ({
+        ...prev,
+        manualAngles: { ...prev.manualAngles, ...patch },
+      }));
+    },
+    [],
+  );
+
+  const handleResetLive2DManualAngles = useCallback(() => {
+    setLive2DSettings((prev) => ({
+      ...prev,
+      manualAngles: { ...DEFAULT_LIVE2D_SETTINGS.manualAngles },
+    }));
+  }, []);
+
+  const handleLive2DCanvasReady = useCallback((canvas: HTMLCanvasElement | null) => {
+    live2dCanvasRef.current = canvas;
+  }, []);
+
   const handleSelectPose = useCallback(
     (pose: AvatarPose) => {
       setAvatarPose(pose);
@@ -376,6 +457,7 @@ export default function App() {
       customBgUrl,
       customImageFit,
       avatarVisible,
+      avatarEngine,
       avatarPose,
       motionStrength,
       avatarVariant,
@@ -394,6 +476,7 @@ export default function App() {
     micStream,
     tts.ensureAudioStream,
     handleClipRecorded,
+    live2dCanvasRef,
   );
 
   // Timeline CRUD & Reorder Handlers (strictly pure state updates; IndexedDB side-effects outside updaters)
@@ -946,6 +1029,10 @@ export default function App() {
           onAspectRatioChange={setAspectRatio}
           avatarVisible={avatarVisible}
           onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
+          avatarEngine={avatarEngine}
+          onAvatarEngineChange={handleAvatarEngineChange}
+          live2dSettings={live2dSettings}
+          onLive2DCanvasReady={handleLive2DCanvasReady}
           avatarPose={avatarPose}
           motionStrength={motionStrength}
           expressionMode={expressionMode}
@@ -978,6 +1065,12 @@ export default function App() {
             onStudioModeChange={setStudioMode}
             avatarVisible={avatarVisible}
             onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
+            avatarEngine={avatarEngine}
+            onAvatarEngineChange={handleAvatarEngineChange}
+            live2dSettings={live2dSettings}
+            onUpdateLive2DSettings={handleUpdateLive2DSettings}
+            onUpdateLive2DManualAngles={handleUpdateLive2DManualAngles}
+            onResetLive2DManualAngles={handleResetLive2DManualAngles}
             avatarPose={avatarPose}
             onSelectPose={handleSelectPose}
             motionStrength={motionStrength}

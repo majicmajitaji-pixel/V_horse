@@ -4903,3 +4903,171 @@ input[type='range']::-webkit-slider-thumb {
   }
 }
 
+/* =========================================================
+   Independent Live2D (WebGL2) Stage Canvas & Controls
+   ========================================================= */
+.live2d-webgl-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.live2d-webgl-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  transform: translateY(3.5%) scale(1.06);
+  transform-origin: center bottom;
+  pointer-events: none;
+}
+
+.live2d-status-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #e8f5ec;
+  background: rgba(14, 24, 19, 0.45);
+  border-radius: 12px;
+}
+
+.live2d-status-overlay.is-error {
+  color: #ffd0d5;
+  background: rgba(65, 18, 24, 0.78);
+}
+
+.engine-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.engine-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 6px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.14s ease;
+}
+
+.engine-mode-btn.is-active {
+  background: var(--turf);
+  color: #ffffff;
+}
+
+.engine-mode-btn.is-live2d.is-active {
+  background: linear-gradient(135deg, #ff7aa0 0%, #f29a57 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(255, 122, 160, 0.3);
+}
+
+.l2d-control-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.l2d-control-btn {
+  padding: 7px 4px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(16, 23, 19, 0.85);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.14s ease;
+}
+
+.l2d-control-btn:hover {
+  border-color: rgba(255, 133, 162, 0.45);
+  color: var(--text-main);
+}
+
+.l2d-control-btn.is-active {
+  border-color: rgba(255, 133, 162, 0.85);
+  background: linear-gradient(135deg, rgba(255, 122, 160, 0.28) 0%, rgba(242, 154, 87, 0.22) 100%);
+  color: #ffffff;
+}
+
+.l2d-wire-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(16, 23, 19, 0.78);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
+
+.l2d-wire-pill.is-on {
+  border-color: rgba(82, 240, 173, 0.85);
+  background: rgba(46, 158, 91, 0.3);
+  color: #9ff7c7;
+}
+
+.l2d-manual-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  background: rgba(14, 20, 17, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.l2d-angle-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.l2d-angle-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 34px;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.l2d-angle-row input[type='range'] {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--pink);
+}
+
+.l2d-angle-row .mono-val {
+  text-align: right;
+  font-size: 0.68rem;
+}
+
+

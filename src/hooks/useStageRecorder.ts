@@ -8,6 +8,7 @@ import {
   OVERLAY_FRAMES,
   SPECIAL_POSE_KEYS,
   type AspectRatio,
+  type AvatarEngineMode,
   type AvatarPose,
   type AvatarSpriteKey,
   type AvatarVariant,
@@ -30,6 +31,7 @@ export interface StageRecorderState {
   customBgUrl: string | null;
   customImageFit: CustomImageFit;
   avatarVisible: boolean;
+  avatarEngine: AvatarEngineMode;
   avatarPose: AvatarPose;
   motionStrength: number;
   avatarVariant: AvatarVariant;
@@ -182,6 +184,7 @@ export function useStageRecorder(
   micStream: MediaStream | null,
   ensureTtsAudioStream?: () => MediaStream | null,
   onClipRecorded?: (payload: RecordedClipPayload) => void,
+  live2dCanvasRef?: { current: HTMLCanvasElement | null },
 ): UseStageRecorderResult {
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -426,8 +429,20 @@ export function useStageRecorder(
           ctx.fillRect(0, 0, W, H);
         }
 
-        // 2. Avatar Layer: Natural Standing Pose Sprites + 165ms Crossfade + Shared Organic Sway
-        if (cur.avatarVisible) {
+        // 2. Avatar Layer: Live2D (WebGL2) Canvas OR Natural Standing Pose Sprites
+        if (cur.avatarVisible && cur.avatarEngine === 'live2d-webgl2') {
+          const glCanvas = live2dCanvasRef?.current;
+          if (glCanvas && glCanvas.width > 0 && glCanvas.height > 0) {
+            const isLandscape = W > H;
+            const baseH = isLandscape ? H * 0.86 : W * 1.12;
+            const baseW = baseH * (glCanvas.width / glCanvas.height);
+            const scaledW = baseW * (cur.scale / 100) * 1.06;
+            const scaledH = baseH * (cur.scale / 100) * 1.06;
+            const topY = H - scaledH + scaledH * 0.035 + (cur.offsetY / 100) * H;
+            const leftX = (W - scaledW) / 2;
+            ctx.drawImage(glCanvas, leftX, topY, scaledW, scaledH);
+          }
+        } else if (cur.avatarVisible) {
           const poseElapsedMs = now - poseChangedAtRef.current;
           const motion = computeAvatarSwayMotion({
             t,
