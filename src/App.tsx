@@ -332,13 +332,6 @@ export default function App() {
         setClips(loadedV1);
         setOverlayClips(loadedV2);
         setAudioClips(loadedAudio);
-        if (loadedV1.length > 0) {
-          setSelectedItem({ track: 'v1', id: loadedV1[0].id });
-        } else if (loadedV2.length > 0) {
-          setSelectedItem({ track: 'v2', id: loadedV2[0].id });
-        } else if (loadedAudio.length > 0) {
-          setSelectedItem({ track: loadedAudio[0].track, id: loadedAudio[0].id });
-        }
       })
       .catch(() => {
         // IndexedDB unavailable in private browsing; operate cleanly in-memory

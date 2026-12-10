@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
@@ -196,6 +197,7 @@ export function TimelineEditor({
   isMobileVisible,
   shortcutsEnabled,
 }: TimelineEditorProps) {
+  const dockSectionRef = useRef<HTMLElement | null>(null);
   const v2InputRef = useRef<HTMLInputElement | null>(null);
   const a1InputRef = useRef<HTMLInputElement | null>(null);
   const a2InputRef = useRef<HTMLInputElement | null>(null);
@@ -214,6 +216,24 @@ export function TimelineEditor({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
   const [isScrubbing, setIsScrubbing] = useState<boolean>(false);
+  const [isResizingDock, setIsResizingDock] = useState<boolean>(false);
+  const [customDockHeight, setCustomDockHeight] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem('vhorse_nle_dock_height_v1');
+      if (!raw) return null;
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= 165 && parsed <= 520) {
+        return Math.round(parsed);
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+  const resizeDragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const customDockHeightRef = useRef<number | null>(customDockHeight);
+  customDockHeightRef.current = customDockHeight;
 
   const playheadRef = useRef(playheadSec);
   playheadRef.current = playheadSec;
@@ -798,14 +818,100 @@ export function TimelineEditor({
 
   const playheadLeftPx = Math.round(playheadSec * pxPerSec);
 
+  // Premiere Pro-style vertical dock resize handle (drag up/down, double-click to reset)
+  const handleDockResizeDown = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    if (isCollapsed) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const currentH = dockSectionRef.current?.getBoundingClientRect().height ?? 202;
+    resizeDragRef.current = { startY: ev.clientY, startHeight: currentH };
+    setIsResizingDock(true);
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+  };
+
+  const handleDockResizeMove = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = resizeDragRef.current;
+    if (!drag) return;
+    ev.preventDefault();
+    const maxAllowed = Math.min(520, Math.max(240, Math.round(window.innerHeight * 0.62)));
+    const nextH = Math.round(
+      Math.max(165, Math.min(maxAllowed, drag.startHeight + (drag.startY - ev.clientY))),
+    );
+    customDockHeightRef.current = nextH;
+    setCustomDockHeight(nextH);
+  };
+
+  const handleDockResizeUp = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeDragRef.current) return;
+    resizeDragRef.current = null;
+    setIsResizingDock(false);
+    if (ev.currentTarget.hasPointerCapture(ev.pointerId)) {
+      ev.currentTarget.releasePointerCapture(ev.pointerId);
+    }
+    const finalH = customDockHeightRef.current;
+    if (finalH !== null) {
+      try {
+        window.localStorage.setItem('vhorse_nle_dock_height_v1', String(finalH));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
+  const handleDockResizeReset = () => {
+    customDockHeightRef.current = null;
+    setCustomDockHeight(null);
+    try {
+      window.localStorage.removeItem('vhorse_nle_dock_height_v1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const hasExportBanner = Boolean(isExporting || exportError || mergedVideoUrl);
+  const dockInlineStyle = useMemo(() => {
+    const vars: Record<string, string> = {};
+    if (customDockHeight !== null && !isCollapsed) {
+      vars['--nle-custom-dock-height'] = `${customDockHeight}px`;
+      const overhead =
+        6 + 34 + (hasValidSelection ? 32 : 0) + (hasExportBanner ? 42 : 0) + 20 + 8;
+      const dynamicRowH = Math.max(30, Math.min(64, Math.floor((customDockHeight - overhead) / 4)));
+      vars['--nle-row-h'] = `${dynamicRowH}px`;
+    }
+    return vars as CSSProperties;
+  }, [customDockHeight, isCollapsed, hasValidSelection, hasExportBanner]);
+
   return (
     <section
+      ref={dockSectionRef}
       id="timeline-editor-dock"
       className={`nle-dock ${isCollapsed ? 'is-collapsed' : ''} ${
         isMobileVisible ? 'is-mobile-active' : ''
+      } ${customDockHeight !== null && !isCollapsed ? 'has-custom-height' : ''} ${
+        isResizingDock ? 'is-resizing' : ''
       }`}
+      style={dockInlineStyle}
       aria-label="Premiere Pro風 4トラックタイムライン編集"
     >
+      {/* Premiere Pro Style Vertical Resize Handle (Desktop Only) */}
+      {!isCollapsed && (
+        <div
+          id="nle-resize-handle"
+          className={`nle-resize-handle ${isResizingDock ? 'is-dragging' : ''}`}
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="タイムラインの高さ調整（上下ドラッグ／ダブルクリックでリセット）"
+          title="上下にドラッグしてタイムラインの高さを調整（ダブルクリックでデフォルトに戻す）"
+          onPointerDown={handleDockResizeDown}
+          onPointerMove={handleDockResizeMove}
+          onPointerUp={handleDockResizeUp}
+          onPointerCancel={handleDockResizeUp}
+          onDoubleClick={handleDockResizeReset}
+        >
+          <span className="nle-resize-grip" aria-hidden="true" />
+        </div>
+      )}
+
       {/* Hidden file inputs anchored cleanly inside .nle-dock */}
       <input
         ref={v2InputRef}
@@ -1572,9 +1678,10 @@ export function TimelineEditor({
             </div>
           </div>
 
-          {/* 3. Adaptive Compact Selected-Clip Inspector Strip */}
-          <div className="nle-inspector-strip">
-            {selectedV1Layout ? (
+          {/* 3. Adaptive Compact Selected-Clip Inspector Strip (hidden when no clip selected) */}
+          {hasValidSelection && (
+            <div className="nle-inspector-strip">
+              {selectedV1Layout ? (
               <>
                 <div className="nle-insp-left">
                   <span className="nle-insp-badge badge-v1">V1 #{selectedV1Layout.index + 1}</span>
@@ -1855,12 +1962,20 @@ export function TimelineEditor({
                   />
                 </div>
               </>
-            ) : (
-              <span className="nle-insp-empty">
-                V2・V1・A1・A2 のクリップをクリックして選択すると、タイトル・開始位置・IN/OUT・音量を微調整できます。
-              </span>
-            )}
-          </div>
+            ) : null}
+
+              <button
+                id="btn-inspector-close"
+                type="button"
+                className="nle-mini-btn nle-insp-close-btn"
+                onClick={() => onSelectItem(null)}
+                title="詳細バーを閉じる（選択解除）"
+                aria-label="詳細バーを閉じる"
+              >
+                <X size={11} />
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>
