@@ -17,6 +17,7 @@ import {
 } from './utils/clipStorage';
 import { exportMergedTimelineVideo } from './utils/videoExporter';
 import {
+  DEFAULT_LIVE2D_NECK_OFFSET,
   DEFAULT_LIVE2D_SETTINGS,
   type Live2DStudioSettings,
 } from './live2d/types';
@@ -74,6 +75,10 @@ function loadInitialLive2DSettings(): Live2DStudioSettings {
       manualAngles: {
         ...DEFAULT_LIVE2D_SETTINGS.manualAngles,
         ...(parsed.manualAngles ?? {}),
+      },
+      neckOffset: {
+        ...DEFAULT_LIVE2D_NECK_OFFSET,
+        ...(parsed.neckOffset ?? {}),
       },
     };
   } catch {
@@ -171,6 +176,7 @@ export default function App() {
   const [live2dSettings, setLive2DSettings] = useState<Live2DStudioSettings>(
     loadInitialLive2DSettings,
   );
+  const [live2dCameraPreset, setLive2DCameraPreset] = useState<CameraPreset>('full');
   const live2dCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [avatarPose, setAvatarPose] = useState<AvatarPose>('normal');
   const [motionStrength, setMotionStrength] = useState<number>(loadInitialMotionStrength);
@@ -424,6 +430,23 @@ export default function App() {
     }));
   }, []);
 
+  const handleUpdateLive2DNeckOffset = useCallback(
+    (patch: Partial<Live2DStudioSettings['neckOffset']>) => {
+      setLive2DSettings((prev) => ({
+        ...prev,
+        neckOffset: { ...prev.neckOffset, ...patch },
+      }));
+    },
+    [],
+  );
+
+  const handleResetLive2DNeckOffset = useCallback(() => {
+    setLive2DSettings((prev) => ({
+      ...prev,
+      neckOffset: { ...DEFAULT_LIVE2D_NECK_OFFSET },
+    }));
+  }, []);
+
   const handleLive2DCanvasReady = useCallback((canvas: HTMLCanvasElement | null) => {
     live2dCanvasRef.current = canvas;
   }, []);
@@ -431,14 +454,16 @@ export default function App() {
   const handleSelectPose = useCallback(
     (pose: AvatarPose) => {
       setAvatarPose(pose);
-      if (pose !== 'normal' && avatarVariant !== 'full') {
+      // In 2D Pose mode, ensure full-body variant is active when picking a special pose;
+      // in Live2D mode, keep the user's current Q/W/E camera framing (unless zoomed on face-only)
+      if (avatarEngine === '2d-pose' && pose !== 'normal' && avatarVariant !== 'full') {
         setActiveCameraPreset('full');
         setAvatarVariant('full');
         setScale(CAMERA_PRESETS.full.framing.scale);
         setOffsetY(CAMERA_PRESETS.full.framing.offsetY);
       }
     },
-    [avatarVariant],
+    [avatarEngine, avatarVariant],
   );
 
   const {
@@ -668,16 +693,25 @@ export default function App() {
     setMobileTab('timeline');
   }, []);
 
-  const selectCameraPreset = useCallback((preset: CameraPreset) => {
-    const config = CAMERA_PRESETS[preset];
-    setActiveCameraPreset(preset);
-    setAvatarVariant(config.variant);
-    setScale(config.framing.scale);
-    setOffsetY(config.framing.offsetY);
-    if (preset !== 'full') {
-      setAvatarPose('normal');
-    }
-  }, []);
+  const selectCameraPreset = useCallback(
+    (preset: CameraPreset) => {
+      setActiveCameraPreset(preset);
+      if (avatarEngine === 'live2d-webgl2') {
+        setLive2DCameraPreset(preset);
+        setScale(100);
+        setOffsetY(0);
+        return;
+      }
+      const config = CAMERA_PRESETS[preset];
+      setAvatarVariant(config.variant);
+      setScale(config.framing.scale);
+      setOffsetY(config.framing.offsetY);
+      if (preset !== 'full') {
+        setAvatarPose('normal');
+      }
+    },
+    [avatarEngine],
+  );
 
   const handleScaleChange = useCallback((value: number) => {
     setActiveCameraPreset(null);
@@ -1032,6 +1066,7 @@ export default function App() {
           avatarEngine={avatarEngine}
           onAvatarEngineChange={handleAvatarEngineChange}
           live2dSettings={live2dSettings}
+          live2dCameraPreset={live2dCameraPreset}
           onLive2DCanvasReady={handleLive2DCanvasReady}
           avatarPose={avatarPose}
           motionStrength={motionStrength}
@@ -1068,9 +1103,12 @@ export default function App() {
             avatarEngine={avatarEngine}
             onAvatarEngineChange={handleAvatarEngineChange}
             live2dSettings={live2dSettings}
+            live2dCameraPreset={live2dCameraPreset}
             onUpdateLive2DSettings={handleUpdateLive2DSettings}
             onUpdateLive2DManualAngles={handleUpdateLive2DManualAngles}
             onResetLive2DManualAngles={handleResetLive2DManualAngles}
+            onUpdateLive2DNeckOffset={handleUpdateLive2DNeckOffset}
+            onResetLive2DNeckOffset={handleResetLive2DNeckOffset}
             avatarPose={avatarPose}
             onSelectPose={handleSelectPose}
             motionStrength={motionStrength}

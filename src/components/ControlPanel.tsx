@@ -58,9 +58,12 @@ interface ControlPanelProps {
   avatarEngine: AvatarEngineMode;
   onAvatarEngineChange: (engine: AvatarEngineMode) => void;
   live2dSettings: Live2DStudioSettings;
+  live2dCameraPreset: CameraPreset;
   onUpdateLive2DSettings: (patch: Partial<Live2DStudioSettings>) => void;
   onUpdateLive2DManualAngles: (patch: Partial<Live2DStudioSettings['manualAngles']>) => void;
   onResetLive2DManualAngles: () => void;
+  onUpdateLive2DNeckOffset: (patch: Partial<Live2DStudioSettings['neckOffset']>) => void;
+  onResetLive2DNeckOffset: () => void;
   avatarPose: AvatarPose;
   onSelectPose: (pose: AvatarPose) => void;
   motionStrength: number;
@@ -151,9 +154,12 @@ export function ControlPanel({
   avatarEngine,
   onAvatarEngineChange,
   live2dSettings,
+  live2dCameraPreset,
   onUpdateLive2DSettings,
   onUpdateLive2DManualAngles,
   onResetLive2DManualAngles,
+  onUpdateLive2DNeckOffset,
+  onResetLive2DNeckOffset,
   avatarPose,
   onSelectPose,
   motionStrength,
@@ -458,203 +464,271 @@ export function ControlPanel({
           </button>
         </div>
 
-        {avatarEngine === 'live2d-webgl2' ? (
-          <div className="rig-controls-box">
-            <div className="rig-intensity-block">
-              <div className="rig-sub-header">
-                <span className="rig-sub-label">視線・モーション制御（39パーツ WebGL2）</span>
-                <button
-                  id="btn-l2d-wireframe"
-                  type="button"
-                  className={`l2d-wire-pill ${live2dSettings.showWireframe ? 'is-on' : ''}`}
-                  onClick={() =>
-                    onUpdateLive2DSettings({ showWireframe: !live2dSettings.showWireframe })
-                  }
-                  aria-pressed={live2dSettings.showWireframe}
-                  title="ArtMesh ワイヤーフレーム表示 ON / OFF"
-                >
-                  メッシュ線
-                </button>
-              </div>
-              <div className="l2d-control-tabs" role="group" aria-label="Live2D 動作モード">
-                {LIVE2D_CONTROL_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.mode}
-                    id={`btn-l2d-mode-${opt.mode}`}
-                    type="button"
-                    className={`l2d-control-btn ${
-                      live2dSettings.controlMode === opt.mode ? 'is-active' : ''
-                    }`}
-                    onClick={() => onUpdateLive2DSettings({ controlMode: opt.mode })}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+        {/* Shared 4-Pose Switcher (Z / X / C / V) — works in BOTH 2D Pose & Live2D WebGL2 modes! */}
+        <div className="rig-controls-box">
+          <div className="rig-intensity-block">
+            <div className="rig-sub-header">
+              <span className="rig-sub-label">
+                {avatarEngine === 'live2d-webgl2'
+                  ? '全身ボディポーズ（顔Live2D維持で切替）'
+                  : 'ポーズ切り替え（口パク＆体スウェイ連動）'}
+              </span>
+              <span className="section-hint">Z / X / C / V</span>
             </div>
-
-            {live2dSettings.controlMode === 'manual' && (
-              <div className="l2d-manual-box">
-                <div className="rig-sub-header">
-                  <span className="rig-sub-label">手動角度パラメータ</span>
-                  <button
-                    id="btn-l2d-reset-angles"
-                    type="button"
-                    className="btn-inline-reset"
-                    onClick={onResetLive2DManualAngles}
-                  >
-                    <RotateCcw size={11} /> 正面に戻す
-                  </button>
-                </div>
-
-                <div className="l2d-angle-grid">
-                  <label className="l2d-angle-row">
-                    <span>左右 X</span>
-                    <input
-                      id="slider-l2d-angle-x"
-                      type="range"
-                      min={-22}
-                      max={22}
-                      step={1}
-                      value={live2dSettings.manualAngles.angleX}
-                      onChange={(e) =>
-                        onUpdateLive2DManualAngles({ angleX: Number(e.target.value) })
-                      }
-                    />
-                    <span className="mono-val">{live2dSettings.manualAngles.angleX}°</span>
-                  </label>
-                  <label className="l2d-angle-row">
-                    <span>上下 Y</span>
-                    <input
-                      id="slider-l2d-angle-y"
-                      type="range"
-                      min={-15}
-                      max={15}
-                      step={1}
-                      value={live2dSettings.manualAngles.angleY}
-                      onChange={(e) =>
-                        onUpdateLive2DManualAngles({ angleY: Number(e.target.value) })
-                      }
-                    />
-                    <span className="mono-val">{live2dSettings.manualAngles.angleY}°</span>
-                  </label>
-                  <label className="l2d-angle-row">
-                    <span>傾げ Z</span>
-                    <input
-                      id="slider-l2d-angle-z"
-                      type="range"
-                      min={-13}
-                      max={13}
-                      step={1}
-                      value={live2dSettings.manualAngles.angleZ}
-                      onChange={(e) =>
-                        onUpdateLive2DManualAngles({ angleZ: Number(e.target.value) })
-                      }
-                    />
-                    <span className="mono-val">{live2dSettings.manualAngles.angleZ}°</span>
-                  </label>
-                  <label className="l2d-angle-row">
-                    <span>体傾き</span>
-                    <input
-                      id="slider-l2d-body-z"
-                      type="range"
-                      min={-10}
-                      max={10}
-                      step={1}
-                      value={live2dSettings.manualAngles.bodyAngleZ}
-                      onChange={(e) =>
-                        onUpdateLive2DManualAngles({ bodyAngleZ: Number(e.target.value) })
-                      }
-                    />
-                    <span className="mono-val">{live2dSettings.manualAngles.bodyAngleZ}°</span>
-                  </label>
-                </div>
-              </div>
-            )}
-
-            <div className="slider-block">
-              <div className="slider-header">
-                <label htmlFor="slider-l2d-physics">Physics3 物理揺れ（髪・ピアス・ジェリー瞳）</label>
-                <span className="mono-val">{live2dSettings.physicsStrength}%</span>
-              </div>
-              <input
-                id="slider-l2d-physics"
-                type="range"
-                min={0}
-                max={180}
-                step={5}
-                value={live2dSettings.physicsStrength}
-                onChange={(e) =>
-                  onUpdateLive2DSettings({ physicsStrength: Number(e.target.value) })
-                }
-              />
+            <div className="body-action-grid" role="group" aria-label="ポーズ切り替え">
+              {AVATAR_POSE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.pose}
+                  id={`btn-pose-${opt.pose}`}
+                  type="button"
+                  className={`body-action-btn ${avatarPose === opt.pose ? 'is-active' : ''}`}
+                  onClick={() => onSelectPose(opt.pose)}
+                >
+                  <span className="kbd-chip">{opt.keyHint}</span>
+                  <span className="body-action-title">{opt.label}</span>
+                  <span className="body-action-sub">{opt.sub}</span>
+                </button>
+              ))}
             </div>
           </div>
-        ) : (
-          <>
-            {/* 4 Natural Hand-Drawn Pose Buttons (Z / X / C / V) */}
-            <div className="rig-controls-box">
+
+          {avatarEngine === 'live2d-webgl2' ? (
+            <>
               <div className="rig-intensity-block">
                 <div className="rig-sub-header">
-                  <span className="rig-sub-label">ポーズ切り替え（口パク＆体スウェイ連動）</span>
-                  <span className="section-hint">Z / X / C / V</span>
+                  <span className="rig-sub-label">Live2D 視線・モーション制御</span>
+                  <button
+                    id="btn-l2d-wireframe"
+                    type="button"
+                    className={`l2d-wire-pill ${live2dSettings.showWireframe ? 'is-on' : ''}`}
+                    onClick={() =>
+                      onUpdateLive2DSettings({ showWireframe: !live2dSettings.showWireframe })
+                    }
+                    aria-pressed={live2dSettings.showWireframe}
+                    title="ArtMesh ワイヤーフレーム表示 ON / OFF"
+                  >
+                    メッシュ線
+                  </button>
                 </div>
-                <div className="body-action-grid" role="group" aria-label="ポーズ切り替え">
-                  {AVATAR_POSE_OPTIONS.map((opt) => (
+                <div className="l2d-control-tabs" role="group" aria-label="Live2D 動作モード">
+                  {LIVE2D_CONTROL_OPTIONS.map((opt) => (
                     <button
-                      key={opt.pose}
-                      id={`btn-pose-${opt.pose}`}
+                      key={opt.mode}
+                      id={`btn-l2d-mode-${opt.mode}`}
                       type="button"
-                      className={`body-action-btn ${avatarPose === opt.pose ? 'is-active' : ''}`}
-                      onClick={() => onSelectPose(opt.pose)}
+                      className={`l2d-control-btn ${
+                        live2dSettings.controlMode === opt.mode ? 'is-active' : ''
+                      }`}
+                      onClick={() => onUpdateLive2DSettings({ controlMode: opt.mode })}
                     >
-                      <span className="kbd-chip">{opt.keyHint}</span>
-                      <span className="body-action-title">{opt.label}</span>
-                      <span className="body-action-sub">{opt.sub}</span>
+                      {opt.label}
                     </button>
                   ))}
                 </div>
               </div>
 
+              {live2dSettings.controlMode === 'manual' && (
+                <div className="l2d-manual-box">
+                  <div className="rig-sub-header">
+                    <span className="rig-sub-label">手動角度パラメータ</span>
+                    <button
+                      id="btn-l2d-reset-angles"
+                      type="button"
+                      className="btn-inline-reset"
+                      onClick={onResetLive2DManualAngles}
+                    >
+                      <RotateCcw size={11} /> 正面に戻す
+                    </button>
+                  </div>
+
+                  <div className="l2d-angle-grid">
+                    <label className="l2d-angle-row">
+                      <span>左右 X</span>
+                      <input
+                        id="slider-l2d-angle-x"
+                        type="range"
+                        min={-22}
+                        max={22}
+                        step={1}
+                        value={live2dSettings.manualAngles.angleX}
+                        onChange={(e) =>
+                          onUpdateLive2DManualAngles({ angleX: Number(e.target.value) })
+                        }
+                      />
+                      <span className="mono-val">{live2dSettings.manualAngles.angleX}°</span>
+                    </label>
+                    <label className="l2d-angle-row">
+                      <span>上下 Y</span>
+                      <input
+                        id="slider-l2d-angle-y"
+                        type="range"
+                        min={-15}
+                        max={15}
+                        step={1}
+                        value={live2dSettings.manualAngles.angleY}
+                        onChange={(e) =>
+                          onUpdateLive2DManualAngles({ angleY: Number(e.target.value) })
+                        }
+                      />
+                      <span className="mono-val">{live2dSettings.manualAngles.angleY}°</span>
+                    </label>
+                    <label className="l2d-angle-row">
+                      <span>傾げ Z</span>
+                      <input
+                        id="slider-l2d-angle-z"
+                        type="range"
+                        min={-13}
+                        max={13}
+                        step={1}
+                        value={live2dSettings.manualAngles.angleZ}
+                        onChange={(e) =>
+                          onUpdateLive2DManualAngles({ angleZ: Number(e.target.value) })
+                        }
+                      />
+                      <span className="mono-val">{live2dSettings.manualAngles.angleZ}°</span>
+                    </label>
+                    <label className="l2d-angle-row">
+                      <span>体傾き</span>
+                      <input
+                        id="slider-l2d-body-z"
+                        type="range"
+                        min={-10}
+                        max={10}
+                        step={1}
+                        value={live2dSettings.manualAngles.bodyAngleZ}
+                        onChange={(e) =>
+                          onUpdateLive2DManualAngles({ bodyAngleZ: Number(e.target.value) })
+                        }
+                      />
+                      <span className="mono-val">{live2dSettings.manualAngles.bodyAngleZ}°</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
               <div className="slider-block">
                 <div className="slider-header">
-                  <label htmlFor="slider-motion-strength">体スウェイ・動きの強さ</label>
-                  <span className="mono-val">{motionStrength}%</span>
+                  <label htmlFor="slider-l2d-physics">
+                    Physics3 物理揺れ（髪・スカート・ピアス・瞳）
+                  </label>
+                  <span className="mono-val">{live2dSettings.physicsStrength}%</span>
                 </div>
                 <input
-                  id="slider-motion-strength"
+                  id="slider-l2d-physics"
                   type="range"
-                  min={30}
-                  max={160}
+                  min={0}
+                  max={180}
                   step={5}
-                  value={motionStrength}
-                  onChange={(e) => onMotionStrengthChange(Number(e.target.value))}
+                  value={live2dSettings.physicsStrength}
+                  onChange={(e) =>
+                    onUpdateLive2DSettings({ physicsStrength: Number(e.target.value) })
+                  }
                 />
               </div>
-            </div>
 
-            <div className="camera-preset-grid">
-              {CAMERA_KEYS.map((preset) => {
-                const meta = CAMERA_PRESETS[preset];
-                const isPresetActive =
-                  activeCameraPreset === preset && (preset === 'full' || avatarPose === 'normal');
-                return (
+              <details id="details-l2d-neck" className="l2d-neck-details">
+                <summary>首の接続位置・頭サイズ微調整</summary>
+                <div className="l2d-neck-body">
+                  <div className="l2d-angle-grid">
+                    <label className="l2d-angle-row">
+                      <span>接続 X</span>
+                      <input
+                        id="slider-l2d-neck-x"
+                        type="range"
+                        min={-20}
+                        max={20}
+                        step={1}
+                        value={live2dSettings.neckOffset.x}
+                        onChange={(e) =>
+                          onUpdateLive2DNeckOffset({ x: Number(e.target.value) })
+                        }
+                      />
+                      <span className="mono-val">{live2dSettings.neckOffset.x}px</span>
+                    </label>
+                    <label className="l2d-angle-row">
+                      <span>接続 Y</span>
+                      <input
+                        id="slider-l2d-neck-y"
+                        type="range"
+                        min={-20}
+                        max={20}
+                        step={1}
+                        value={live2dSettings.neckOffset.y}
+                        onChange={(e) =>
+                          onUpdateLive2DNeckOffset({ y: Number(e.target.value) })
+                        }
+                      />
+                      <span className="mono-val">{live2dSettings.neckOffset.y}px</span>
+                    </label>
+                    <label className="l2d-angle-row">
+                      <span>頭倍率</span>
+                      <input
+                        id="slider-l2d-head-scale"
+                        type="range"
+                        min={88}
+                        max={112}
+                        step={1}
+                        value={live2dSettings.neckOffset.headScalePct}
+                        onChange={(e) =>
+                          onUpdateLive2DNeckOffset({ headScalePct: Number(e.target.value) })
+                        }
+                      />
+                      <span className="mono-val">{live2dSettings.neckOffset.headScalePct}%</span>
+                    </label>
+                  </div>
                   <button
-                    key={preset}
-                    id={`btn-camera-${preset}`}
+                    id="btn-l2d-reset-neck"
                     type="button"
-                    className={`camera-preset-btn ${isPresetActive ? 'is-active' : ''}`}
-                    onClick={() => onSelectCameraPreset(preset)}
+                    className="btn-inline-reset l2d-neck-reset"
+                    onClick={onResetLive2DNeckOffset}
                   >
-                    <span className="kbd-chip">{meta.keyHint}</span>
-                    <span className="camera-title">{meta.label}</span>
-                    <span className="camera-sub">{meta.description}</span>
+                    <RotateCcw size={11} /> 接続位置をリセット
                   </button>
-                );
-              })}
+                </div>
+              </details>
+            </>
+          ) : (
+            <div className="slider-block">
+              <div className="slider-header">
+                <label htmlFor="slider-motion-strength">体スウェイ・動きの強さ</label>
+                <span className="mono-val">{motionStrength}%</span>
+              </div>
+              <input
+                id="slider-motion-strength"
+                type="range"
+                min={30}
+                max={160}
+                step={5}
+                value={motionStrength}
+                onChange={(e) => onMotionStrengthChange(Number(e.target.value))}
+              />
             </div>
-          </>
-        )}
+          )}
+        </div>
+
+        {/* Shared 3-Angle Camera Presets (Q 全身 / W 上半身 / E 顔アップ) */}
+        <div className="camera-preset-grid">
+          {CAMERA_KEYS.map((preset) => {
+            const meta = CAMERA_PRESETS[preset];
+            const isPresetActive =
+              avatarEngine === 'live2d-webgl2'
+                ? live2dCameraPreset === preset
+                : activeCameraPreset === preset && (preset === 'full' || avatarPose === 'normal');
+            return (
+              <button
+                key={preset}
+                id={`btn-camera-${preset}`}
+                type="button"
+                className={`camera-preset-btn ${isPresetActive ? 'is-active' : ''}`}
+                onClick={() => onSelectCameraPreset(preset)}
+              >
+                <span className="kbd-chip">{meta.keyHint}</span>
+                <span className="camera-title">{meta.label}</span>
+                <span className="camera-sub">{meta.description}</span>
+              </button>
+            );
+          })}
+        </div>
 
         <div className="slider-block">
           <div className="slider-header">

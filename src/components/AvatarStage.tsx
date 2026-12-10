@@ -15,6 +15,7 @@ import {
   type AvatarSpriteKey,
   type AvatarVariant,
   type BackgroundMode,
+  type CameraPreset,
   type CustomImageFit,
   type ExpressionMode,
   type FlipCard,
@@ -37,6 +38,7 @@ interface AvatarStageProps {
   avatarEngine: AvatarEngineMode;
   onAvatarEngineChange: (engine: AvatarEngineMode) => void;
   live2dSettings: Live2DStudioSettings;
+  live2dCameraPreset: CameraPreset;
   onLive2DCanvasReady: (canvas: HTMLCanvasElement | null) => void;
   avatarPose: AvatarPose;
   motionStrength: number;
@@ -73,6 +75,7 @@ export function AvatarStage({
   avatarEngine,
   onAvatarEngineChange,
   live2dSettings,
+  live2dCameraPreset,
   onLive2DCanvasReady,
   avatarPose,
   motionStrength,
@@ -379,7 +382,7 @@ export function AvatarStage({
               {!avatarVisible
                 ? 'avatar: hidden'
                 : avatarEngine === 'live2d-webgl2'
-                  ? `webgl2: ${live2dSettings.controlMode} (39 parts)`
+                  ? `webgl2: ${avatarPose} / ${live2dCameraPreset}`
                   : debugAssetLabel}
             </span>
             <button
@@ -423,7 +426,7 @@ export function AvatarStage({
           data-engine={avatarEngine}
           data-expression={expressionMode}
           data-pose={avatarPose}
-          data-variant={effectiveVariant}
+          data-variant={avatarEngine === 'live2d-webgl2' ? live2dCameraPreset : effectiveVariant}
           data-sprite={activeSprite}
           data-bg-mode={backgroundMode}
           data-recording={isFullscreen ? 'true' : 'false'}
@@ -495,32 +498,43 @@ export function AvatarStage({
             </div>
           )}
 
-          {/* Avatar Layer: 2D Pose-Swap Mode OR Independent Live2D (WebGL2) Mode */}
-          <div
-            className={`avatar-anchor variant-${effectiveVariant} ${
-              avatarVisible ? '' : 'is-avatar-hidden'
-            }`}
-            data-engine={avatarEngine}
-            data-pose={avatarPose}
-            aria-hidden={!avatarVisible}
-          >
+          {/* Avatar Layer: Hybrid Full-Body Live2D (WebGL2) OR Independent 2D Pose-Swap Mode */}
+          {avatarEngine === 'live2d-webgl2' ? (
             <div
-              className={`avatar-transform-layer variant-${effectiveVariant} ${isSliderDragging ? 'is-dragging' : ''}`}
-              style={{
-                transform: `translateY(${offsetY}%) scale(${scale / 100})`,
-              }}
+              className={`avatar-live2d-stage-wrap ${avatarVisible ? '' : 'is-avatar-hidden'}`}
+              data-engine="live2d-webgl2"
+              data-pose={avatarPose}
+              data-camera={live2dCameraPreset}
+              aria-hidden={!avatarVisible}
             >
-              {avatarEngine === 'live2d-webgl2' ? (
-                <div className={`avatar-motion-layer variant-${effectiveVariant}`}>
-                  <Live2DStageCanvas
-                    expressionMode={expressionMode}
-                    isTalking={isTalking}
-                    volume={volume}
-                    settings={live2dSettings}
-                    onCanvasReady={onLive2DCanvasReady}
-                  />
-                </div>
-              ) : (
+              <Live2DStageCanvas
+                aspectRatio={aspectRatio}
+                avatarPose={avatarPose}
+                cameraPreset={live2dCameraPreset}
+                scale={scale}
+                offsetY={offsetY}
+                expressionMode={expressionMode}
+                isTalking={isTalking}
+                volume={volume}
+                settings={live2dSettings}
+                onCanvasReady={onLive2DCanvasReady}
+              />
+            </div>
+          ) : (
+            <div
+              className={`avatar-anchor variant-${effectiveVariant} ${
+                avatarVisible ? '' : 'is-avatar-hidden'
+              }`}
+              data-engine={avatarEngine}
+              data-pose={avatarPose}
+              aria-hidden={!avatarVisible}
+            >
+              <div
+                className={`avatar-transform-layer variant-${effectiveVariant} ${isSliderDragging ? 'is-dragging' : ''}`}
+                style={{
+                  transform: `translateY(${offsetY}%) scale(${scale / 100})`,
+                }}
+              >
                 <div
                   ref={motionLayerRef}
                   className={`avatar-motion-layer variant-${effectiveVariant} is-sway-driven`}
@@ -584,9 +598,9 @@ export function AvatarStage({
                     })}
                   </div>
                 </div>
-              )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* TV Variety Style Flip Board Overlay */}
           {showFlip && activeFlip && (

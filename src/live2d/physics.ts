@@ -15,11 +15,13 @@ export interface Live2DPhysicsOutput {
   eyeJellyY: number;
   lashWiggle: number;
   ribbonSway: number;
+  skirtMid: number;
+  skirtTip: number;
 }
 
 /**
- * Manages 9 coupled Physics3 pendulum chains driven by head/body velocity & acceleration,
- * gaze shifts, and blink impulses.
+ * Manages 10 coupled Physics3 pendulum chains driven by head/body velocity & acceleration,
+ * gaze shifts, and blink impulses — including full-body pleated wrap skirt cloth sway!
  */
 export class Live2DPhysicsEngine {
   private readonly hairBack = new MultiPendulumChain([
@@ -66,9 +68,15 @@ export class Live2DPhysicsEngine {
     { length: 0.95, stiffness: 48, damping: 4.5, reaction: 1.05, scale: 1.0, maxVal: 1.4 },
   ]);
 
+  private readonly skirtCloth = new MultiPendulumChain([
+    { length: 1.35, stiffness: 32, damping: 4.1, reaction: 1.3, scale: 1.0, maxVal: 1.7 },
+    { length: 1.55, stiffness: 26, damping: 3.6, reaction: 1.45, scale: 1.25, maxVal: 2.0 },
+  ]);
+
   private prevAngleX = 0;
   private prevAngleY = 0;
   private prevAngleZ = 0;
+  private prevBodyX = 0;
   private prevBodyZ = 0;
   private prevEyeX = 0;
   private prevEyeY = 0;
@@ -86,6 +94,7 @@ export class Live2DPhysicsEngine {
     this.eyeJellyY.reset();
     this.lashWiggle.reset();
     this.ribbonSway.reset();
+    this.skirtCloth.reset();
     this.initialized = false;
   }
 
@@ -97,6 +106,7 @@ export class Live2DPhysicsEngine {
       this.prevAngleX = params.angleX;
       this.prevAngleY = params.angleY;
       this.prevAngleZ = params.angleZ;
+      this.prevBodyX = params.bodyAngleX;
       this.prevBodyZ = params.bodyAngleZ;
       this.prevEyeX = params.eyeBallX;
       this.prevEyeY = params.eyeBallY;
@@ -107,6 +117,7 @@ export class Live2DPhysicsEngine {
     const vAngleX = (params.angleX - this.prevAngleX) / dt;
     const vAngleY = (params.angleY - this.prevAngleY) / dt;
     const vAngleZ = (params.angleZ - this.prevAngleZ) / dt;
+    const vBodyX = (params.bodyAngleX - this.prevBodyX) / dt;
     const vBodyZ = (params.bodyAngleZ - this.prevBodyZ) / dt;
     const vEyeX = (params.eyeBallX - this.prevEyeX) / dt;
     const vEyeY = (params.eyeBallY - this.prevEyeY) / dt;
@@ -116,15 +127,16 @@ export class Live2DPhysicsEngine {
     this.prevAngleX = params.angleX;
     this.prevAngleY = params.angleY;
     this.prevAngleZ = params.angleZ;
+    this.prevBodyX = params.bodyAngleX;
     this.prevBodyZ = params.bodyAngleZ;
     this.prevEyeX = params.eyeBallX;
     this.prevEyeY = params.eyeBallY;
     this.prevEyeOpen = avgEyeOpen;
 
-    // Head/body lateral impulse + gravity tilt bias
     const headLateralDrive = -(vAngleX * 0.16 + vAngleZ * 0.34 + vBodyZ * 0.25);
     const gravityBias = -(params.angleZ * 0.045 + params.bodyAngleZ * 0.032);
     const verticalDrive = -(vAngleY * 0.22 + Math.abs(vAngleZ) * 0.06);
+    const bodyLateralDrive = -(vBodyZ * 0.42 + vBodyX * 0.32 + vAngleX * 0.06);
 
     this.hairBack.step(dt, headLateralDrive * 1.15, gravityBias * 1.15);
     this.hairSide.step(dt, headLateralDrive * 1.05, gravityBias * 1.05);
@@ -136,6 +148,7 @@ export class Live2DPhysicsEngine {
     this.eyeJellyY.step(dt, vEyeY * 2.4 + vAngleY * 0.08 + vEyeOpen * 0.45, 0);
     this.lashWiggle.step(dt, -vEyeOpen * 1.85, 0);
     this.ribbonSway.step(dt, -vBodyZ * 0.45 - vAngleX * 0.08, -params.bodyAngleZ * 0.04);
+    this.skirtCloth.step(dt, bodyLateralDrive * 1.1, -params.bodyAngleZ * 0.055);
 
     return {
       hairBackMid: this.hairBack.getValue(0) * amp,
@@ -151,6 +164,8 @@ export class Live2DPhysicsEngine {
       eyeJellyY: this.eyeJellyY.getValue(0) * amp,
       lashWiggle: this.lashWiggle.getValue(0) * amp,
       ribbonSway: this.ribbonSway.getValue(0) * amp,
+      skirtMid: this.skirtCloth.getValue(0) * amp,
+      skirtTip: this.skirtCloth.getValue(1) * amp,
     };
   }
 }

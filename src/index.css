@@ -4904,9 +4904,25 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 /* =========================================================
-   Independent Live2D (WebGL2) Stage Canvas & Controls
+   Independent Live2D (WebGL2) Full-Stage Hybrid Canvas & Controls
    ========================================================= */
-.live2d-webgl-container {
+.avatar-live2d-stage-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.2s ease;
+}
+
+.avatar-live2d-stage-wrap.is-avatar-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.live2d-webgl-stage-layer {
   position: relative;
   width: 100%;
   height: 100%;
@@ -4914,13 +4930,10 @@ input[type='range']::-webkit-slider-thumb {
   user-select: none;
 }
 
-.live2d-webgl-canvas {
+.live2d-webgl-full-canvas {
   width: 100%;
   height: 100%;
   display: block;
-  object-fit: contain;
-  transform: translateY(3.5%) scale(1.06);
-  transform-origin: center bottom;
   pointer-events: none;
 }
 
@@ -5051,7 +5064,7 @@ input[type='range']::-webkit-slider-thumb {
 
 .l2d-angle-row {
   display: grid;
-  grid-template-columns: 44px 1fr 34px;
+  grid-template-columns: 44px 1fr 38px;
   align-items: center;
   gap: 7px;
   font-size: 0.7rem;
@@ -5069,5 +5082,47 @@ input[type='range']::-webkit-slider-thumb {
   text-align: right;
   font-size: 0.68rem;
 }
+
+.l2d-neck-details {
+  border-radius: 8px;
+  background: rgba(14, 20, 17, 0.68);
+  border: 1px solid var(--border-subtle);
+  padding: 6px 9px;
+}
+
+.l2d-neck-details summary {
+  cursor: pointer;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.l2d-neck-details summary::after {
+  content: '▾';
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.l2d-neck-details[open] summary::after {
+  content: '▴';
+}
+
+.l2d-neck-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.l2d-neck-reset {
+  align-self: flex-end;
+}
+
 
 
