@@ -13,8 +13,14 @@ import {
   Server,
   Link2,
   RotateCcw,
+  ListPlus,
+  AudioLines,
 } from 'lucide-react';
-import type { AivisSpeakerStyle, AivisTtsSettings } from '../types';
+import type {
+  AivisSpeakerStyle,
+  AivisTimelineInsertMode,
+  AivisTtsSettings,
+} from '../types';
 
 interface AivisTtsSectionProps {
   settings: AivisTtsSettings;
@@ -34,6 +40,21 @@ interface AivisTtsSectionProps {
   onSpeakNextLine: () => void;
   onStopSpeaking: () => void;
   onSaveWav: () => void;
+  // Direct-to-timeline (A1) export
+  playheadSec: number;
+  insertMode: AivisTimelineInsertMode;
+  onInsertModeChange: (mode: AivisTimelineInsertMode) => void;
+  onAddToTimelineSingle: () => void;
+  onAddLinesToTimelineBatch: () => void;
+}
+
+function formatShortTc(sec: number): string {
+  const safe = Math.max(0, sec);
+  const m = Math.floor(safe / 60);
+  const rem = safe - m * 60;
+  const s = Math.floor(rem);
+  const t = Math.floor((rem - s) * 10);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${t}`;
 }
 
 export function AivisTtsSection({
@@ -54,6 +75,11 @@ export function AivisTtsSection({
   onSpeakNextLine,
   onStopSpeaking,
   onSaveWav,
+  playheadSec,
+  insertMode,
+  onInsertModeChange,
+  onAddToTimelineSingle,
+  onAddLinesToTimelineBatch,
 }: AivisTtsSectionProps) {
   const [showApiKey, setShowApiKey] = useState(false);
 
@@ -297,6 +323,65 @@ export function AivisTtsSection({
           <Download size={14} />
           <span>WAV保存</span>
         </button>
+      </div>
+
+      {/* Direct-to-Timeline (A1 Track) Export */}
+      <div className="tts-timeline-direct-box">
+        <div className="tts-direct-header">
+          <span className="tts-direct-label">
+            <AudioLines size={12} />
+            <span>A1 タイムライン直出し</span>
+          </span>
+          <div className="tts-insert-mode-toggle" role="group" aria-label="A1配置位置">
+            <button
+              id="btn-tts-insert-playhead"
+              type="button"
+              className={`tts-insert-pill ${insertMode === 'playhead' ? 'is-active' : ''}`}
+              onClick={() => onInsertModeChange('playhead')}
+              title="タイムラインの現在再生ヘッド位置に配置"
+            >
+              ヘッド {formatShortTc(playheadSec)}
+            </button>
+            <button
+              id="btn-tts-insert-a1-end"
+              type="button"
+              className={`tts-insert-pill ${insertMode === 'a1-end' ? 'is-active' : ''}`}
+              onClick={() => onInsertModeChange('a1-end')}
+              title="A1トラックの末尾に連続して配置"
+            >
+              A1末尾
+            </button>
+          </div>
+        </div>
+
+        <div className="tts-direct-actions">
+          <button
+            id="btn-tts-add-timeline"
+            type="button"
+            className="btn-tts-direct-a1"
+            onClick={onAddToTimelineSingle}
+            disabled={isSynthesizing || settings.scriptText.trim() === ''}
+            title="入力セリフを WAV 生成して A1 トラックに直接配置＆保存"
+          >
+            <ListPlus size={14} />
+            <span>
+              {isSynthesizing ? '生成中...' : 'タイムラインに追加（A1へ直出し）'}
+            </span>
+          </button>
+
+          {scriptLines.length > 1 && (
+            <button
+              id="btn-tts-add-timeline-lines"
+              type="button"
+              className="btn-tts-direct-batch"
+              onClick={onAddLinesToTimelineBatch}
+              disabled={isSynthesizing}
+              title={`入力中の ${scriptLines.length} 行を1行ずつ WAV 生成して A1 へ連続配置`}
+            >
+              <span>1行ずつ連続配置 ({scriptLines.length}行)</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Sync with Flip Board Toggle */}

@@ -73,6 +73,12 @@ interface RawVoicevoxSpeaker {
   styles: Array<{ name: string; id: number }>;
 }
 
+export interface SynthesizedWavClip {
+  blob: Blob;
+  duration: number;
+  text: string;
+}
+
 export interface UseAivisTtsResult {
   settings: AivisTtsSettings;
   updateSettings: (patch: Partial<AivisTtsSettings>) => void;
@@ -95,6 +101,9 @@ export interface UseAivisTtsResult {
   speakText: (text: string) => Promise<void>;
   stopSpeaking: () => void;
   saveWav: () => Promise<void>;
+  synthesizeToWavClip: (textOverride?: string) => Promise<SynthesizedWavClip | null>;
+  synthesizeLinesToWavClips: (lines: string[]) => Promise<SynthesizedWavClip[]>;
+  setTtsFeedback: (status: string | null, error?: string | null) => void;
 }
 
 function normalizeBaseUrl(rawUrl: string): string {
@@ -626,6 +635,98 @@ export function useAivisTts(): UseAivisTtsResult {
     }
   }, [ensureAudioGraph, synthesize]);
 
+  const setTtsFeedback = useCallback((status: string | null, error?: string | null) => {
+    setTtsStatus(status);
+    if (error !== undefined) {
+      setTtsError(error);
+    }
+  }, []);
+
+  const synthesizeToWavClip = useCallback(
+    async (textOverride?: string): Promise<SynthesizedWavClip | null> => {
+      setTtsError(null);
+      setTtsStatus(null);
+      const targetText = (textOverride ?? settingsRef.current.scriptText).trim();
+      if (!targetText) {
+        setTtsError('タイムラインに追加するセリフを入力してください。');
+        return null;
+      }
+
+      let ctx: AudioContext;
+      try {
+        ctx = ensureAudioGraph();
+      } catch (err) {
+        setTtsError(err instanceof Error ? err.message : '音声コンテキストの初期化に失敗しました。');
+        return null;
+      }
+
+      setIsSynthesizing(true);
+      try {
+        const { buffer, rawWavBlob } = await synthesize(targetText, ctx);
+        const wavBlob = rawWavBlob ?? encodeAudioBufferToWav(buffer);
+        const duration = Number(Math.max(0.2, buffer.duration).toFixed(2));
+        return {
+          blob: wavBlob,
+          duration,
+          text: targetText,
+        };
+      } catch (err) {
+        setTtsError(err instanceof Error ? err.message : '音声の生成に失敗しました。');
+        return null;
+      } finally {
+        setIsSynthesizing(false);
+      }
+    },
+    [ensureAudioGraph, synthesize],
+  );
+
+  const synthesizeLinesToWavClips = useCallback(
+    async (lines: string[]): Promise<SynthesizedWavClip[]> => {
+      setTtsError(null);
+      setTtsStatus(null);
+      const cleaned = lines.map((l) => l.trim()).filter((l) => l.length > 0);
+      if (cleaned.length === 0) {
+        setTtsError('タイムラインに配置するセリフを1行以上入力してください。');
+        return [];
+      }
+
+      let ctx: AudioContext;
+      try {
+        ctx = ensureAudioGraph();
+      } catch (err) {
+        setTtsError(err instanceof Error ? err.message : '音声コンテキストの初期化に失敗しました。');
+        return [];
+      }
+
+      setIsSynthesizing(true);
+      const results: SynthesizedWavClip[] = [];
+      try {
+        for (let i = 0; i < cleaned.length; i += 1) {
+          const line = cleaned[i];
+          setTtsStatus(`AivisSpeech 連続生成中 (${i + 1}/${cleaned.length})...`);
+          const { buffer, rawWavBlob } = await synthesize(line, ctx);
+          const wavBlob = rawWavBlob ?? encodeAudioBufferToWav(buffer);
+          results.push({
+            blob: wavBlob,
+            duration: Number(Math.max(0.2, buffer.duration).toFixed(2)),
+            text: line,
+          });
+        }
+        return results;
+      } catch (err) {
+        setTtsError(
+          err instanceof Error
+            ? err.message
+            : `連続生成中にエラーが発生しました（${results.length}/${cleaned.length}件完了）。`,
+        );
+        return results;
+      } finally {
+        setIsSynthesizing(false);
+      }
+    },
+    [ensureAudioGraph, synthesize],
+  );
+
   useEffect(() => {
     return () => {
       stopSpeaking();
@@ -666,5 +767,8 @@ export function useAivisTts(): UseAivisTtsResult {
     speakText,
     stopSpeaking,
     saveWav,
+    synthesizeToWavClip,
+    synthesizeLinesToWavClips,
+    setTtsFeedback,
   };
 }

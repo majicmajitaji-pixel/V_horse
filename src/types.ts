@@ -153,6 +153,58 @@ export interface TimelineClip {
   blob: Blob;
 }
 
+export type TimelineTrackKind = 'v2' | 'v1' | 'a1' | 'a2';
+
+export interface OverlayClip {
+  id: string;
+  title: string;
+  createdAt: number;
+  mediaType: 'image' | 'video';
+  startTime: number; // seconds on timeline (>= 0)
+  duration: number; // full source duration (video) or max editable duration (image)
+  trimStart: number; // seconds
+  trimEnd: number; // seconds (display span = trimEnd - trimStart)
+  opacity: number; // 0.1..1.0
+  fit: 'contain' | 'cover';
+  mimeType: string;
+  thumbnailUrl: string;
+  blob: Blob;
+}
+
+export interface AudioTrackClip {
+  id: string;
+  track: 'a1' | 'a2';
+  title: string;
+  createdAt: number;
+  startTime: number; // seconds on timeline (>= 0)
+  duration: number; // full decoded audio duration in seconds
+  trimStart: number; // seconds
+  trimEnd: number; // seconds
+  volume: number; // per-clip multiplier % (0..150, default 100)
+  source: 'aivis' | 'upload';
+  mimeType: string;
+  blob: Blob;
+}
+
+export type SelectedTimelineItem =
+  | { track: 'v1'; id: string }
+  | { track: 'v2'; id: string }
+  | { track: 'a1'; id: string }
+  | { track: 'a2'; id: string };
+
+export interface TrackMixerState {
+  v2Visible: boolean;
+  v1Visible: boolean;
+  v1Muted: boolean;
+  v1Volume: number; // 0..100
+  a1Muted: boolean;
+  a1Volume: number; // 0..150
+  a2Muted: boolean;
+  a2Volume: number; // 0..100
+}
+
+export type AivisTimelineInsertMode = 'playhead' | 'a1-end';
+
 export type MobileMainTab = 'studio' | 'timeline';
 
 export const OVERLAY_FRAMES = {

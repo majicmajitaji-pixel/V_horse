@@ -4660,14 +4660,22 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .nle-mini-btn {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  width: auto;
+  height: 24px;
+  padding: 0 7px;
   border-radius: 5px;
   border: 1px solid #3a3a3a;
   background: #282828;
   color: #d4d4d4;
+  font-family: var(--font-sans);
+  font-size: 0.69rem;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -5162,6 +5170,531 @@ input[type='range']::-webkit-slider-thumb {
 
 .l2d-neck-reset {
   align-self: flex-end;
+}
+
+/* =========================================================
+   AivisSpeech Direct-to-Timeline (A1 Track) Panel
+   ========================================================= */
+.tts-timeline-direct-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: linear-gradient(
+    145deg,
+    rgba(20, 184, 166, 0.14) 0%,
+    rgba(13, 148, 136, 0.08) 100%
+  );
+  border: 1px solid rgba(45, 212, 191, 0.34);
+}
+
+.tts-direct-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tts-direct-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #5eead4;
+  letter-spacing: 0.02em;
+}
+
+.tts-insert-mode-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(10, 18, 16, 0.72);
+  border: 1px solid rgba(45, 212, 191, 0.24);
+  gap: 2px;
+}
+
+.tts-insert-pill {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.tts-insert-pill.is-active {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.tts-direct-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.btn-tts-direct-a1 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(94, 234, 212, 0.55);
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 2px 10px rgba(13, 148, 136, 0.28);
+  transition: filter 0.14s ease, transform 0.1s ease;
+}
+
+.btn-tts-direct-a1:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.btn-tts-direct-a1:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.btn-tts-direct-batch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(45, 212, 191, 0.38);
+  background: rgba(13, 148, 136, 0.18);
+  color: #99f6e4;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.14s ease;
+}
+
+.btn-tts-direct-batch:hover:not(:disabled) {
+  background: rgba(13, 148, 136, 0.34);
+  color: #ffffff;
+}
+
+.btn-tts-direct-batch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   4-Track Premiere Pro NLE Timeline (V2 / V1 / A1 / A2)
+   Compact vertical footprint so 9:16 stage stays generous
+   ========================================================= */
+.nle-workspace-4track {
+  grid-template-columns: 168px minmax(0, 1fr);
+  min-height: 0;
+  max-height: 170px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a4a #1b1b1b;
+}
+
+@media (max-height: 820px) and (min-width: 1024px) {
+  .nle-workspace-4track {
+    max-height: 132px;
+  }
+}
+
+.nle-workspace-4track .nle-ruler-corner,
+.nle-workspace-4track .nle-ruler {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  height: 22px;
+}
+
+.nle-workspace-4track .nle-track-header.nle-row-h {
+  height: 36px;
+  padding: 0 6px;
+  gap: 4px;
+  flex-direction: row;
+  align-items: center;
+  border-bottom: 1px solid #2e2e2e;
+}
+
+.nle-workspace-4track .nle-header-a2 {
+  border-bottom: none;
+}
+
+.badge-v2 {
+  background: #7c4dff;
+  color: #ffffff;
+}
+
+.badge-v1 {
+  background: #2b66c8;
+  color: #ffffff;
+}
+
+.badge-a1 {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.badge-a2 {
+  background: #25874f;
+  color: #ffffff;
+}
+
+.nle-workspace-4track .nle-track-badge {
+  width: 22px;
+  height: 17px;
+  font-size: 0.62rem;
+}
+
+.nle-workspace-4track .nle-track-name {
+  font-size: 0.66rem;
+  flex: 0 0 auto;
+  min-width: 24px;
+}
+
+.nle-mini-vol {
+  flex: 1 1 34px;
+  min-width: 28px;
+  max-width: 54px;
+  height: 4px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.nle-mini-vol.is-v1 {
+  accent-color: #4aa8ff;
+}
+
+.nle-mini-vol.is-a1 {
+  accent-color: #2dd4bf;
+}
+
+.nle-mini-vol.is-a2 {
+  accent-color: #3dc474;
+}
+
+.nle-hdr-upload.is-v2:hover:not(:disabled) {
+  background: #6c3ef0;
+  border-color: #9d7aff;
+  color: #ffffff;
+}
+
+.nle-hdr-upload.is-a1:hover:not(:disabled) {
+  background: #0d9488;
+  border-color: #2dd4bf;
+  color: #ffffff;
+}
+
+.nle-hdr-upload.is-a2:hover:not(:disabled) {
+  background: #25874f;
+  border-color: #3dc474;
+  color: #ffffff;
+}
+
+/* Compact 4-Track Lanes */
+.nle-lane.nle-lane-compact {
+  position: relative;
+  height: 36px;
+  border-bottom: 1px solid #2c2c2c;
+  display: flex;
+  align-items: center;
+}
+
+.nle-lane-v2 {
+  background: rgba(124, 77, 255, 0.045);
+}
+
+.nle-lane-a1-voice {
+  background: rgba(20, 184, 166, 0.045);
+}
+
+.nle-lane-a2-bgm {
+  background: rgba(46, 158, 91, 0.045);
+  border-bottom: none !important;
+}
+
+.nle-lane-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px dashed #3e3e3e;
+  background: rgba(255, 255, 255, 0.025);
+  color: #8f8f8f;
+  font-family: var(--font-sans);
+  font-size: 0.67rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.nle-lane-cta.is-v2:hover:not(:disabled) {
+  border-color: #9d7aff;
+  color: #d8c7ff;
+  background: rgba(124, 77, 255, 0.14);
+}
+
+.nle-lane-cta.is-a1:hover:not(:disabled) {
+  border-color: #2dd4bf;
+  color: #99f6e4;
+  background: rgba(20, 184, 166, 0.14);
+}
+
+.nle-lane-cta.is-a2:hover:not(:disabled) {
+  border-color: #3dc474;
+  color: #a9f5c8;
+  background: rgba(46, 158, 91, 0.14);
+}
+
+/* Compact V1 Clip Bar */
+.nle-clip-bar.nle-clip-compact {
+  top: 3px;
+  bottom: 3px;
+  height: auto;
+  border-radius: 5px;
+}
+
+/* Freely Draggable Positioned Bars (V2 Purple / A1 Emerald-Cyan / A2 Green) */
+.nle-pos-bar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 5px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.nle-pos-bar:active {
+  cursor: grabbing;
+}
+
+.nle-pos-bar.is-v2 {
+  background: linear-gradient(180deg, #7444f0 0%, #552ec2 100%);
+  border: 1px solid #a282ff;
+  color: #f6f1ff;
+}
+
+.nle-pos-bar.is-v2.is-selected {
+  box-shadow: 0 0 0 1.5px #ffffff, 0 2px 10px rgba(124, 77, 255, 0.55);
+  z-index: 4;
+}
+
+.nle-pos-bar.is-a1 {
+  background: linear-gradient(180deg, #0f8b80 0%, #0c6861 100%);
+  border: 1px solid #2dd4bf;
+  color: #ecfdf5;
+}
+
+.nle-pos-bar.is-a1.is-selected {
+  box-shadow: 0 0 0 1.5px #ffffff, 0 2px 10px rgba(45, 212, 191, 0.5);
+  z-index: 4;
+}
+
+.nle-pos-bar.is-a2 {
+  background: linear-gradient(180deg, #25874f 0%, #1b633a 100%);
+  border: 1px solid #4be08a;
+  color: #effdf5;
+}
+
+.nle-pos-bar.is-a2.is-selected {
+  box-shadow: 0 0 0 1.5px #ffffff, 0 2px 10px rgba(61, 196, 116, 0.45);
+  z-index: 4;
+}
+
+.nle-mini-waveform {
+  position: absolute;
+  inset: 2px 6px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+.nle-mini-waveform span {
+  flex: 1;
+  background: #ffffff;
+  border-radius: 1px;
+}
+
+.nle-pos-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 0 9px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.nle-pos-thumb {
+  width: 18px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 3px;
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.nle-pos-icon {
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+.nle-pos-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.67rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nle-pos-dur {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+/* Inspector Number Input & Badges */
+.nle-insp-badge.badge-v2 {
+  background: #7c4dff;
+  color: #ffffff;
+}
+
+.nle-insp-badge.badge-v1 {
+  background: #2b66c8;
+  color: #ffffff;
+}
+
+.nle-insp-badge.badge-a1 {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.nle-insp-badge.badge-a2 {
+  background: #25874f;
+  color: #ffffff;
+}
+
+.nle-insp-num {
+  width: 56px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid #3c3c3c;
+  background: #141414;
+  color: #eaeaea;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* =========================================================
+   4-Track Synchronized Preview Modal Overlays & Pills
+   ========================================================= */
+.preview-v2-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.preview-track-pills {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.preview-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: #ffffff;
+  backdrop-filter: blur(6px);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preview-pill.is-v2 {
+  background: rgba(124, 77, 255, 0.85);
+}
+
+.preview-pill.is-a1 {
+  background: rgba(13, 148, 136, 0.88);
+}
+
+.preview-pill.is-a2 {
+  background: rgba(37, 135, 79, 0.85);
+}
+
+.preview-progress-track.is-clickable {
+  cursor: pointer;
+}
+
+@media (max-width: 1023px) {
+  .nle-workspace-4track {
+    max-height: none;
+    overflow-y: visible;
+    grid-template-columns: 146px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .nle-workspace-4track {
+    grid-template-columns: 132px minmax(0, 1fr);
+  }
+
+  .nle-mini-vol {
+    max-width: 38px;
+  }
 }
 
 

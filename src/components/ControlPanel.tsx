@@ -35,6 +35,7 @@ import type { Live2DControlMode, Live2DStudioSettings } from '../live2d/types';
 import {
   AVATAR_POSE_OPTIONS,
   CAMERA_PRESETS,
+  type AivisTimelineInsertMode,
   type AvatarEngineMode,
   type AvatarPose,
   type BackgroundMode,
@@ -130,6 +131,11 @@ interface ControlPanelProps {
   // AivisSpeech TTS
   tts: UseAivisTtsResult;
   onSpeakNextWithSync: () => void;
+  playheadSec: number;
+  aivisInsertMode: AivisTimelineInsertMode;
+  onAivisInsertModeChange: (mode: AivisTimelineInsertMode) => void;
+  onAddTtsToTimelineSingle: () => void;
+  onAddTtsLinesToTimelineBatch: () => void;
 }
 
 const CAMERA_KEYS: CameraPreset[] = ['full', 'upper', 'face'];
@@ -222,6 +228,11 @@ export function ControlPanel({
   onOpenTimeline,
   tts,
   onSpeakNextWithSync,
+  playheadSec,
+  aivisInsertMode,
+  onAivisInsertModeChange,
+  onAddTtsToTimelineSingle,
+  onAddTtsLinesToTimelineBatch,
 }: ControlPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const currentFlip = flips[activeFlipIndex] ?? null;
@@ -935,6 +946,11 @@ export function ControlPanel({
         onSpeakNextLine={onSpeakNextWithSync}
         onStopSpeaking={tts.stopSpeaking}
         onSaveWav={() => void tts.saveWav()}
+        playheadSec={playheadSec}
+        insertMode={aivisInsertMode}
+        onInsertModeChange={onAivisInsertModeChange}
+        onAddToTimelineSingle={onAddTtsToTimelineSingle}
+        onAddLinesToTimelineBatch={onAddTtsLinesToTimelineBatch}
       />
 
       {/* 3.8. Magical Girl Channel & Episode Title Telops */}

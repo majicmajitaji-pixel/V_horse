@@ -9,12 +9,20 @@ import { useAivisTts } from './hooks/useAivisTts';
 import { useMicLipSync } from './hooks/useMicLipSync';
 import { useStageRecorder, type RecordedClipPayload } from './hooks/useStageRecorder';
 import {
-  clearAllClipsFromDb,
+  clearEntireTimelineDb,
+  deleteAudioClipFromDb,
   deleteClipFromDb,
+  deleteOverlayClipFromDb,
+  loadAllAudioClipsFromDb,
   loadAllClipsFromDb,
+  loadAllOverlayClipsFromDb,
   saveAllClipsToDb,
+  saveAudioClipToDb,
   saveClipToDb,
+  saveManyAudioClipsToDb,
+  saveOverlayClipToDb,
 } from './utils/clipStorage';
+import { inspectAudioFile, inspectOverlayFile } from './utils/mediaInspect';
 import { exportMergedTimelineVideo } from './utils/videoExporter';
 import {
   DEFAULT_LIVE2D_NECK_OFFSET,
@@ -24,7 +32,9 @@ import {
 import {
   CAMERA_PRESETS,
   EPISODE_INTRO_DURATION_MS,
+  type AivisTimelineInsertMode,
   type AspectRatio,
+  type AudioTrackClip,
   type AvatarEngineMode,
   type AvatarPose,
   type AvatarSpriteKey,
@@ -38,10 +48,13 @@ import {
   type FlipCard,
   type FullscreenMode,
   type MobileMainTab,
+  type OverlayClip,
   type PredictionData,
+  type SelectedTimelineItem,
   type StudioMode,
   type TimelineClip,
   type TitleTelopSettings,
+  type TrackMixerState,
 } from './types';
 
 const TITLE_TELOPS_STORAGE_KEY = 'vhorse_title_telops_v1';
@@ -223,14 +236,46 @@ export default function App() {
   const [episodeIntroTick, setEpisodeIntroTick] = useState<number>(0);
   const episodeIntroTimerRef = useRef<number | null>(null);
 
-  // Timeline Studio State (IndexedDB persisted clips + BGM + Export + Preview)
+  // 4-Track Timeline Studio State (IndexedDB persisted V2 / V1 / A1 / A2 + Mixer + Export + Preview)
   const [clips, setClips] = useState<TimelineClip[]>([]);
   const clipsRef = useRef<TimelineClip[]>(clips);
   clipsRef.current = clips;
-  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
-  const [bgmFile, setBgmFile] = useState<File | null>(null);
-  const [bgmVolume, setBgmVolume] = useState<number>(15);
-  const [isBgmMuted, setIsBgmMuted] = useState<boolean>(false);
+
+  const [overlayClips, setOverlayClips] = useState<OverlayClip[]>([]);
+  const overlayClipsRef = useRef<OverlayClip[]>(overlayClips);
+  overlayClipsRef.current = overlayClips;
+
+  const [audioClips, setAudioClips] = useState<AudioTrackClip[]>([]);
+  const audioClipsRef = useRef<AudioTrackClip[]>(audioClips);
+  audioClipsRef.current = audioClips;
+
+  const a1Clips = useMemo(
+    () => audioClips.filter((c) => c.track === 'a1').sort((a, b) => a.startTime - b.startTime || a.createdAt - b.createdAt),
+    [audioClips],
+  );
+  const a2Clips = useMemo(
+    () => audioClips.filter((c) => c.track === 'a2').sort((a, b) => a.startTime - b.startTime || a.createdAt - b.createdAt),
+    [audioClips],
+  );
+
+  const [playheadSec, setPlayheadSec] = useState<number>(0);
+  const playheadSecRef = useRef<number>(playheadSec);
+  playheadSecRef.current = playheadSec;
+
+  const [selectedItem, setSelectedItem] = useState<SelectedTimelineItem | null>(null);
+  const [aivisInsertMode, setAivisInsertMode] = useState<AivisTimelineInsertMode>('playhead');
+
+  const [trackMixer, setTrackMixer] = useState<TrackMixerState>({
+    v2Visible: true,
+    v1Visible: true,
+    v1Muted: false,
+    v1Volume: 100,
+    a1Muted: false,
+    a1Volume: 100,
+    a2Muted: false,
+    a2Volume: 18,
+  });
+
   const [isTimelineCollapsed, setIsTimelineCollapsed] = useState<boolean>(false);
   const [mobileTab, setMobileTab] = useState<MobileMainTab>('studio');
   const [previewState, setPreviewState] = useState<
@@ -274,15 +319,25 @@ export default function App() {
 
   const activeFlip = flips[activeFlipIndex] ?? null;
 
-  // Load persisted timeline clips from IndexedDB on initial mount
+  // Load persisted 4-track timeline clips from IndexedDB on initial mount
   useEffect(() => {
     let active = true;
-    void loadAllClipsFromDb()
-      .then((loaded) => {
+    void Promise.all([
+      loadAllClipsFromDb(),
+      loadAllOverlayClipsFromDb(),
+      loadAllAudioClipsFromDb(),
+    ])
+      .then(([loadedV1, loadedV2, loadedAudio]) => {
         if (!active) return;
-        setClips(loaded);
-        if (loaded.length > 0) {
-          setSelectedClipId(loaded[0].id);
+        setClips(loadedV1);
+        setOverlayClips(loadedV2);
+        setAudioClips(loadedAudio);
+        if (loadedV1.length > 0) {
+          setSelectedItem({ track: 'v1', id: loadedV1[0].id });
+        } else if (loadedV2.length > 0) {
+          setSelectedItem({ track: 'v2', id: loadedV2[0].id });
+        } else if (loadedAudio.length > 0) {
+          setSelectedItem({ track: loadedAudio[0].track, id: loadedAudio[0].id });
         }
       })
       .catch(() => {
@@ -319,7 +374,7 @@ export default function App() {
     const next = [...prev, newClip];
     clipsRef.current = next;
     setClips(next);
-    setSelectedClipId(newClip.id);
+    setSelectedItem({ track: 'v1', id: newClip.id });
     setIsTimelineCollapsed(false);
     void saveClipToDb(newClip).catch(() => {});
   }, []);
@@ -569,7 +624,7 @@ export default function App() {
     const reindexed = next.map((clip, i) => ({ ...clip, order: i }));
     clipsRef.current = reindexed;
     setClips(reindexed);
-    setSelectedClipId(partB.id);
+    setSelectedItem({ track: 'v1', id: partB.id });
     void saveAllClipsToDb(reindexed).catch(() => {});
   }, []);
 
@@ -609,7 +664,7 @@ export default function App() {
     const reindexed = next.map((clip, i) => ({ ...clip, order: i }));
     clipsRef.current = reindexed;
     setClips(reindexed);
-    setSelectedClipId(copy.id);
+    setSelectedItem({ track: 'v1', id: copy.id });
     void saveAllClipsToDb(reindexed).catch(() => {});
   }, []);
 
@@ -619,30 +674,328 @@ export default function App() {
     const reindexed = filtered.map((clip, i) => ({ ...clip, order: i }));
     clipsRef.current = reindexed;
     setClips(reindexed);
-    setSelectedClipId((cur) => (cur !== id ? cur : reindexed[0]?.id ?? null));
+    setSelectedItem((cur) => {
+      if (cur?.track !== 'v1' || cur.id !== id) return cur;
+      return reindexed[0] ? { track: 'v1', id: reindexed[0].id } : null;
+    });
     void deleteClipFromDb(id)
       .then(() => saveAllClipsToDb(reindexed))
       .catch(() => {});
   }, []);
 
+  // V2 Overlay Clip Handlers
+  const handleAddOverlayFile = useCallback(async (file: File, atSec: number) => {
+    try {
+      const inspected = await inspectOverlayFile(file);
+      const baseTitle = file.name.replace(/\.[^.]+$/, '').slice(0, 36) || 'オーバーレイ';
+      const newOv: OverlayClip = {
+        id: `v2-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title: baseTitle,
+        createdAt: Date.now(),
+        mediaType: inspected.mediaType,
+        startTime: Number(Math.max(0, atSec).toFixed(1)),
+        duration: inspected.duration,
+        trimStart: inspected.trimStart,
+        trimEnd: inspected.trimEnd,
+        opacity: 1.0,
+        fit: 'contain',
+        mimeType: inspected.mimeType,
+        thumbnailUrl: inspected.thumbnailUrl,
+        blob: file,
+      };
+      const next = [...overlayClipsRef.current, newOv];
+      overlayClipsRef.current = next;
+      setOverlayClips(next);
+      setSelectedItem({ track: 'v2', id: newOv.id });
+      setIsTimelineCollapsed(false);
+      void saveOverlayClipToDb(newOv).catch(() => {});
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'V2素材の読み込みに失敗しました。');
+    }
+  }, []);
+
+  const handleUpdateOverlayClip = useCallback((id: string, patch: Partial<OverlayClip>) => {
+    let updated: OverlayClip | null = null;
+    const next = overlayClipsRef.current.map((c) => {
+      if (c.id !== id) return c;
+      const merged = { ...c, ...patch };
+      const safeStart = Math.max(0, Number(merged.startTime.toFixed(1)));
+      const safeTrimStart = Math.max(0, Math.min(merged.trimStart, Math.max(0, merged.duration - 0.2)));
+      const safeTrimEnd = Math.max(safeTrimStart + 0.2, Math.min(merged.trimEnd, merged.duration));
+      updated = {
+        ...merged,
+        startTime: safeStart,
+        trimStart: Number(safeTrimStart.toFixed(1)),
+        trimEnd: Number(safeTrimEnd.toFixed(1)),
+        opacity: Math.max(0.1, Math.min(1, merged.opacity)),
+      };
+      return updated;
+    });
+    overlayClipsRef.current = next;
+    setOverlayClips(next);
+    if (updated) {
+      void saveOverlayClipToDb(updated).catch(() => {});
+    }
+  }, []);
+
+  const handleDuplicateOverlayClip = useCallback((id: string) => {
+    const src = overlayClipsRef.current.find((c) => c.id === id);
+    if (!src) return;
+    const span = Math.max(0.2, src.trimEnd - src.trimStart);
+    const copy: OverlayClip = {
+      ...src,
+      id: `v2-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: `${src.title} (コピー)`,
+      startTime: Number((src.startTime + span).toFixed(1)),
+      createdAt: Date.now(),
+    };
+    const next = [...overlayClipsRef.current, copy];
+    overlayClipsRef.current = next;
+    setOverlayClips(next);
+    setSelectedItem({ track: 'v2', id: copy.id });
+    void saveOverlayClipToDb(copy).catch(() => {});
+  }, []);
+
+  const handleDeleteOverlayClip = useCallback((id: string) => {
+    const next = overlayClipsRef.current.filter((c) => c.id !== id);
+    overlayClipsRef.current = next;
+    setOverlayClips(next);
+    setSelectedItem((cur) => {
+      if (cur?.track !== 'v2' || cur.id !== id) return cur;
+      return next[0] ? { track: 'v2', id: next[0].id } : null;
+    });
+    void deleteOverlayClipFromDb(id).catch(() => {});
+  }, []);
+
+  // A1 & A2 Audio Clip Handlers
+  const handleAddAudioFile = useCallback(async (track: 'a1' | 'a2', file: File, atSec: number) => {
+    try {
+      const inspected = await inspectAudioFile(file);
+      const baseTitle = file.name.replace(/\.[^.]+$/, '').slice(0, 40) || (track === 'a1' ? '音声' : 'BGM');
+      const hasTrackClips = audioClipsRef.current.some((c) => c.track === track);
+      const defaultStart = track === 'a2' && !hasTrackClips && atSec < 0.2 ? 0 : Math.max(0, atSec);
+      const newClip: AudioTrackClip = {
+        id: `${track}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        track,
+        title: baseTitle,
+        createdAt: Date.now(),
+        startTime: Number(defaultStart.toFixed(1)),
+        duration: inspected.duration,
+        trimStart: 0,
+        trimEnd: inspected.duration,
+        volume: 100,
+        source: 'upload',
+        mimeType: inspected.mimeType,
+        blob: file,
+      };
+      const next = [...audioClipsRef.current, newClip];
+      audioClipsRef.current = next;
+      setAudioClips(next);
+      setSelectedItem({ track, id: newClip.id });
+      setIsTimelineCollapsed(false);
+      void saveAudioClipToDb(newClip).catch(() => {});
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : '音声ファイルの読み込みに失敗しました。');
+    }
+  }, []);
+
+  const handleUpdateAudioClip = useCallback((id: string, patch: Partial<AudioTrackClip>) => {
+    let updated: AudioTrackClip | null = null;
+    const next = audioClipsRef.current.map((c) => {
+      if (c.id !== id) return c;
+      const merged = { ...c, ...patch };
+      const safeStart = Math.max(0, Number(merged.startTime.toFixed(1)));
+      const safeTrimStart = Math.max(0, Math.min(merged.trimStart, Math.max(0, merged.duration - 0.2)));
+      const safeTrimEnd = Math.max(safeTrimStart + 0.2, Math.min(merged.trimEnd, merged.duration));
+      updated = {
+        ...merged,
+        startTime: safeStart,
+        trimStart: Number(safeTrimStart.toFixed(1)),
+        trimEnd: Number(safeTrimEnd.toFixed(1)),
+        volume: Math.max(0, Math.min(150, Math.round(merged.volume))),
+      };
+      return updated;
+    });
+    audioClipsRef.current = next;
+    setAudioClips(next);
+    if (updated) {
+      void saveAudioClipToDb(updated).catch(() => {});
+    }
+  }, []);
+
+  const handleSplitAudioClip = useCallback((id: string, splitSourceSec: number) => {
+    const src = audioClipsRef.current.find((c) => c.id === id);
+    if (!src) return;
+    const splitPoint = Number(
+      Math.max(src.trimStart + 0.2, Math.min(src.trimEnd - 0.2, splitSourceSec)).toFixed(1),
+    );
+    if (splitPoint <= src.trimStart + 0.1 || splitPoint >= src.trimEnd - 0.1) return;
+
+    const firstSpan = splitPoint - src.trimStart;
+    const baseTitle = src.title.replace(/\s*\((前半|後半)\)$/, '');
+    const partA: AudioTrackClip = {
+      ...src,
+      title: `${baseTitle} (前半)`,
+      trimEnd: splitPoint,
+    };
+    const partB: AudioTrackClip = {
+      ...src,
+      id: `${src.track}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: `${baseTitle} (後半)`,
+      startTime: Number((src.startTime + firstSpan).toFixed(1)),
+      trimStart: splitPoint,
+      createdAt: Date.now(),
+    };
+
+    const next = audioClipsRef.current.flatMap((c) => (c.id === id ? [partA, partB] : [c]));
+    audioClipsRef.current = next;
+    setAudioClips(next);
+    setSelectedItem({ track: src.track, id: partB.id });
+    void saveManyAudioClipsToDb([partA, partB]).catch(() => {});
+  }, []);
+
+  const handleDuplicateAudioClip = useCallback((id: string) => {
+    const src = audioClipsRef.current.find((c) => c.id === id);
+    if (!src) return;
+    const span = Math.max(0.2, src.trimEnd - src.trimStart);
+    const copy: AudioTrackClip = {
+      ...src,
+      id: `${src.track}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: `${src.title} (コピー)`,
+      startTime: Number((src.startTime + span).toFixed(1)),
+      createdAt: Date.now(),
+    };
+    const next = [...audioClipsRef.current, copy];
+    audioClipsRef.current = next;
+    setAudioClips(next);
+    setSelectedItem({ track: src.track, id: copy.id });
+    void saveAudioClipToDb(copy).catch(() => {});
+  }, []);
+
+  const handleDeleteAudioClip = useCallback((id: string) => {
+    const target = audioClipsRef.current.find((c) => c.id === id);
+    const next = audioClipsRef.current.filter((c) => c.id !== id);
+    audioClipsRef.current = next;
+    setAudioClips(next);
+    setSelectedItem((cur) => {
+      if (!target || cur?.track !== target.track || cur.id !== id) return cur;
+      const sameTrack = next.find((c) => c.track === target.track);
+      return sameTrack ? { track: target.track, id: sameTrack.id } : null;
+    });
+    void deleteAudioClipFromDb(id).catch(() => {});
+  }, []);
+
+  // AivisSpeech Direct-to-Timeline (A1 Track) Export Handlers
+  const getA1TrackEndSec = useCallback(() => {
+    return audioClipsRef.current
+      .filter((c) => c.track === 'a1')
+      .reduce((max, c) => Math.max(max, c.startTime + Math.max(0.2, c.trimEnd - c.trimStart)), 0);
+  }, []);
+
+  const handleAddTtsToTimelineSingle = useCallback(async () => {
+    const result = await tts.synthesizeToWavClip();
+    if (!result) return;
+
+    const startTime = Number(
+      (aivisInsertMode === 'playhead' ? playheadSecRef.current : getA1TrackEndSec()).toFixed(1),
+    );
+    const cleanLabel = result.text.replace(/\s+/g, ' ').slice(0, 42);
+    const newClip: AudioTrackClip = {
+      id: `a1-aivis-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      track: 'a1',
+      title: cleanLabel,
+      createdAt: Date.now(),
+      startTime,
+      duration: result.duration,
+      trimStart: 0,
+      trimEnd: result.duration,
+      volume: 100,
+      source: 'aivis',
+      mimeType: 'audio/wav',
+      blob: result.blob,
+    };
+
+    const next = [...audioClipsRef.current, newClip];
+    audioClipsRef.current = next;
+    setAudioClips(next);
+    setSelectedItem({ track: 'a1', id: newClip.id });
+    setIsTimelineCollapsed(false);
+    setPlayheadSec(Number((startTime + result.duration).toFixed(1)));
+    void saveAudioClipToDb(newClip).catch(() => {});
+    tts.setTtsFeedback(
+      `「${cleanLabel.slice(0, 18)}${cleanLabel.length > 18 ? '…' : ''}」を A1 (${startTime.toFixed(1)}s〜 / ${result.duration.toFixed(1)}秒) へ配置しました！`,
+    );
+  }, [tts, aivisInsertMode, getA1TrackEndSec]);
+
+  const handleAddTtsLinesToTimelineBatch = useCallback(async () => {
+    const lines = tts.scriptLines;
+    if (lines.length === 0) return;
+
+    const results = await tts.synthesizeLinesToWavClips(lines);
+    if (results.length === 0) return;
+
+    let cursor = Number(
+      (aivisInsertMode === 'playhead' ? playheadSecRef.current : getA1TrackEndSec()).toFixed(1),
+    );
+    const created: AudioTrackClip[] = results.map((item, idx) => {
+      const startTime = Number(cursor.toFixed(1));
+      cursor += item.duration + 0.15; // Natural 0.15s pause between consecutive lines
+      const cleanLabel = item.text.replace(/\s+/g, ' ').slice(0, 42);
+      return {
+        id: `a1-aivis-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        track: 'a1',
+        title: cleanLabel,
+        createdAt: Date.now() + idx,
+        startTime,
+        duration: item.duration,
+        trimStart: 0,
+        trimEnd: item.duration,
+        volume: 100,
+        source: 'aivis',
+        mimeType: 'audio/wav',
+        blob: item.blob,
+      };
+    });
+
+    const next = [...audioClipsRef.current, ...created];
+    audioClipsRef.current = next;
+    setAudioClips(next);
+    setSelectedItem({ track: 'a1', id: created[created.length - 1].id });
+    setIsTimelineCollapsed(false);
+    setPlayheadSec(Number(cursor.toFixed(1)));
+    void saveManyAudioClipsToDb(created).catch(() => {});
+    tts.setTtsFeedback(`${created.length} 行のセリフを A1 トラックへ連続配置・保存しました！`);
+  }, [tts, aivisInsertMode, getA1TrackEndSec]);
+
+  const handleUpdateTrackMixer = useCallback((patch: Partial<TrackMixerState>) => {
+    setTrackMixer((prev) => ({ ...prev, ...patch }));
+  }, []);
+
   const handleClearAllClips = useCallback(() => {
     clipsRef.current = [];
+    overlayClipsRef.current = [];
+    audioClipsRef.current = [];
     setClips([]);
-    setSelectedClipId(null);
+    setOverlayClips([]);
+    setAudioClips([]);
+    setSelectedItem(null);
+    setPlayheadSec(0);
     setPreviewState(null);
     setExportError(null);
     setMergedVideoUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
-    void clearAllClipsFromDb().catch(() => {});
+    void clearEntireTimelineDb().catch(() => {});
   }, []);
 
   const handleExportMergedVideo = useCallback(async () => {
-    if (clips.length === 0 || isExporting) return;
+    const hasAnyMaterial =
+      clips.length > 0 || overlayClips.length > 0 || a1Clips.length > 0 || a2Clips.length > 0;
+    if (!hasAnyMaterial || isExporting) return;
     setExportError(null);
     setExportProgress(1);
-    setExportStatus('結合書き出しの準備中...');
+    setExportStatus('4トラック結合書き出しの準備中...');
     setIsExporting(true);
 
     const controller = new AbortController();
@@ -651,8 +1004,10 @@ export default function App() {
     try {
       const result = await exportMergedTimelineVideo({
         clips,
-        bgmFile,
-        bgmVolume: isBgmMuted ? 0 : bgmVolume,
+        overlayClips,
+        a1Clips,
+        a2Clips,
+        mixer: trackMixer,
         signal: controller.signal,
         onProgress: (pct, label) => {
           setExportProgress(pct);
@@ -682,7 +1037,7 @@ export default function App() {
       exportAbortRef.current = null;
       setIsExporting(false);
     }
-  }, [clips, bgmFile, bgmVolume, isBgmMuted, isExporting]);
+  }, [clips, overlayClips, a1Clips, a2Clips, trackMixer, isExporting]);
 
   const handleCancelExport = useCallback(() => {
     exportAbortRef.current?.abort();
@@ -992,6 +1347,13 @@ export default function App() {
     return single ? [single] : [];
   }, [previewState, clips]);
 
+  const totalTimelineItemCount =
+    clips.length + overlayClips.length + a1Clips.length + a2Clips.length;
+
+  const canOpenPreview =
+    previewState !== null &&
+    (previewState.mode === 'all' ? totalTimelineItemCount > 0 : previewClips.length > 0);
+
   return (
     <div className={`studio-app ${isFullscreen ? 'is-fullscreen' : ''}`}>
       {!isFullscreen && (
@@ -1047,7 +1409,7 @@ export default function App() {
           >
             <Film size={15} />
             <span>タイムライン編集</span>
-            <span className="mobile-tab-count">{clips.length}</span>
+            <span className="mobile-tab-count">{totalTimelineItemCount}</span>
           </button>
         </nav>
       )}
@@ -1167,10 +1529,15 @@ export default function App() {
             lastRecordedExt={lastRecordedExt}
             onStartVideoRecording={startVideoRecording}
             onStopVideoRecording={stopVideoRecording}
-            clipCount={clips.length}
+            clipCount={totalTimelineItemCount}
             onOpenTimeline={handleOpenTimeline}
             tts={tts}
             onSpeakNextWithSync={handleSpeakNextWithSync}
+            playheadSec={playheadSec}
+            aivisInsertMode={aivisInsertMode}
+            onAivisInsertModeChange={setAivisInsertMode}
+            onAddTtsToTimelineSingle={() => void handleAddTtsToTimelineSingle()}
+            onAddTtsLinesToTimelineBatch={() => void handleAddTtsLinesToTimelineBatch()}
           />
         )}
       </main>
@@ -1178,30 +1545,40 @@ export default function App() {
       {!isFullscreen && (
         <TimelineEditor
           clips={clips}
-          selectedClipId={selectedClipId}
-          onSelectClip={setSelectedClipId}
+          overlayClips={overlayClips}
+          a1Clips={a1Clips}
+          a2Clips={a2Clips}
+          playheadSec={playheadSec}
+          onPlayheadChange={setPlayheadSec}
+          selectedItem={selectedItem}
+          onSelectItem={setSelectedItem}
+          mixer={trackMixer}
+          onUpdateMixer={handleUpdateTrackMixer}
           onRenameClip={handleRenameClip}
           onUpdateClipTrim={handleUpdateClipTrim}
           onSplitClip={handleSplitClip}
           onMoveClip={handleMoveClip}
           onDuplicateClip={handleDuplicateClip}
           onDeleteClip={handleDeleteClip}
-          onClearAllClips={handleClearAllClips}
           onPreviewSingle={(clipId) => setPreviewState({ mode: 'single', clipId })}
+          onAddOverlayFile={(file, atSec) => void handleAddOverlayFile(file, atSec)}
+          onUpdateOverlayClip={handleUpdateOverlayClip}
+          onDuplicateOverlayClip={handleDuplicateOverlayClip}
+          onDeleteOverlayClip={handleDeleteOverlayClip}
+          onAddAudioFile={(track, file, atSec) => void handleAddAudioFile(track, file, atSec)}
+          onUpdateAudioClip={handleUpdateAudioClip}
+          onSplitAudioClip={handleSplitAudioClip}
+          onDuplicateAudioClip={handleDuplicateAudioClip}
+          onDeleteAudioClip={handleDeleteAudioClip}
+          onClearAllClips={handleClearAllClips}
           onPreviewAll={() => {
-            if (clips.length > 0) setPreviewState({ mode: 'all' });
+            if (totalTimelineItemCount > 0) setPreviewState({ mode: 'all' });
           }}
           isVideoRecordSupported={isVideoRecordSupported}
           isRecordingVideo={isRecordingVideo}
           recordedElapsedSec={recordedElapsedSec}
           onStartClipRecording={startVideoRecording}
           onStopClipRecording={stopVideoRecording}
-          bgmFile={bgmFile}
-          bgmVolume={bgmVolume}
-          isBgmMuted={isBgmMuted}
-          onBgmFileChange={setBgmFile}
-          onBgmVolumeChange={setBgmVolume}
-          onToggleBgmMuted={() => setIsBgmMuted((prev) => !prev)}
           isExporting={isExporting}
           exportProgress={exportProgress}
           exportStatus={exportStatus}
@@ -1217,12 +1594,14 @@ export default function App() {
         />
       )}
 
-      {previewState && previewClips.length > 0 && (
+      {canOpenPreview && previewState && (
         <TimelinePreviewModal
           clips={previewClips}
+          overlayClips={overlayClips}
+          a1Clips={a1Clips}
+          a2Clips={a2Clips}
+          mixer={trackMixer}
           mode={previewState.mode}
-          bgmFile={bgmFile}
-          bgmVolume={isBgmMuted ? 0 : bgmVolume}
           onClose={() => setPreviewState(null)}
         />
       )}
