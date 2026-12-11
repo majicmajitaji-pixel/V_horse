@@ -6,6 +6,7 @@ import type {
   TimelineClip,
   TrackMixerState,
 } from '../types';
+import { applyAudioFadeEnvelope } from '../utils/timelineEffects';
 
 interface TimelinePreviewModalProps {
   clips: TimelineClip[];
@@ -218,17 +219,34 @@ export function TimelinePreviewModal({
         const src = ctx.createBufferSource();
         src.buffer = entry.buffer;
         const g = ctx.createGain();
-        g.gain.value = gainValue;
         src.connect(g);
         g.connect(ctx.destination);
 
         if (fromSec <= entry.start) {
           const delay = entry.start - fromSec;
+          applyAudioFadeEnvelope(
+            g.gain,
+            gainValue,
+            now + delay,
+            0,
+            entry.span,
+            entry.clip.fadeInSec ?? 0,
+            entry.clip.fadeOutSec ?? 0,
+          );
           src.start(now + delay, entry.trimStart, entry.span);
         } else {
           const passed = fromSec - entry.start;
           const remaining = entry.span - passed;
           if (remaining > 0.03) {
+            applyAudioFadeEnvelope(
+              g.gain,
+              gainValue,
+              now,
+              passed,
+              entry.span,
+              entry.clip.fadeInSec ?? 0,
+              entry.clip.fadeOutSec ?? 0,
+            );
             src.start(now, entry.trimStart + passed, remaining);
           }
         }

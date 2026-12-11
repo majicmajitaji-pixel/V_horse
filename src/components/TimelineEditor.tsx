@@ -36,14 +36,19 @@ import {
   X,
   ZoomIn,
   ZoomOut,
+  Sparkles,
 } from 'lucide-react';
-import type {
-  AudioTrackClip,
-  OverlayClip,
-  SelectedTimelineItem,
-  TimelineClip,
-  TrackMixerState,
+import {
+  TRANSITION_OPTIONS,
+  type AudioTrackClip,
+  type ClipTransition,
+  type OverlayClip,
+  type SelectedTimelineItem,
+  type TimelineClip,
+  type TrackMixerState,
+  type TransitionType,
 } from '../types';
+import { applyAudioFadeEnvelope } from '../utils/timelineEffects';
 
 interface TimelineEditorProps {
   // Track clips
@@ -63,6 +68,10 @@ interface TimelineEditorProps {
   // V1 handlers
   onRenameClip: (id: string, title: string) => void;
   onUpdateClipTrim: (id: string, trimStart: number, trimEnd: number) => void;
+  onUpdateClipMeta: (
+    id: string,
+    patch: Partial<Pick<TimelineClip, 'fadeInSec' | 'fadeOutSec' | 'transitionIn'>>,
+  ) => void;
   onSplitClip: (id: string, splitTimeInClip: number) => void;
   onMoveClip: (fromIndex: number, toIndex: number) => void;
   onDuplicateClip: (id: string) => void;
@@ -152,6 +161,63 @@ type PositionedDragState =
       duration: number;
     };
 
+function FadeRampOverlays({
+  fadeInSec = 0,
+  fadeOutSec = 0,
+  spanSec,
+  pxPerSec,
+  clipWidthPx,
+  variant = 'video',
+}: {
+  fadeInSec?: number;
+  fadeOutSec?: number;
+  spanSec: number;
+  pxPerSec: number;
+  clipWidthPx: number;
+  variant?: 'video' | 'audio';
+}) {
+  const maxHalfPx = Math.floor(clipWidthPx * 0.48);
+  const inPx =
+    fadeInSec > 0.01
+      ? Math.min(maxHalfPx, Math.max(8, Math.round(Math.min(fadeInSec, spanSec * 0.5) * pxPerSec)))
+      : 0;
+  const outPx =
+    fadeOutSec > 0.01
+      ? Math.min(maxHalfPx, Math.max(8, Math.round(Math.min(fadeOutSec, spanSec * 0.5) * pxPerSec)))
+      : 0;
+
+  if (inPx === 0 && outPx === 0) return null;
+
+  return (
+    <>
+      {inPx > 0 && (
+        <svg
+          className={`nle-fade-ramp is-in is-${variant}`}
+          style={{ width: `${inPx}px` }}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <polygon points="0,0 100,0 0,100" className="nle-fade-fill" />
+          <line x1="0" y1="100" x2="100" y2="0" className="nle-fade-stroke" />
+        </svg>
+      )}
+      {outPx > 0 && (
+        <svg
+          className={`nle-fade-ramp is-out is-${variant}`}
+          style={{ width: `${outPx}px` }}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <polygon points="0,0 100,0 100,100" className="nle-fade-fill" />
+          <line x1="0" y1="0" x2="100" y2="100" className="nle-fade-stroke" />
+        </svg>
+      )}
+    </>
+  );
+}
+
 export function TimelineEditor({
   clips,
   overlayClips,
@@ -167,6 +233,7 @@ export function TimelineEditor({
   onUpdateMixer,
   onRenameClip,
   onUpdateClipTrim,
+  onUpdateClipMeta,
   onSplitClip,
   onMoveClip,
   onDuplicateClip,
@@ -220,6 +287,7 @@ export function TimelineEditor({
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
   const [isScrubbing, setIsScrubbing] = useState<boolean>(false);
   const [isResizingDock, setIsResizingDock] = useState<boolean>(false);
+  const [openTransitionClipId, setOpenTransitionClipId] = useState<string | null>(null);
   const [customDockHeight, setCustomDockHeight] = useState<number | null>(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -427,16 +495,34 @@ export function TimelineEditor({
         const src = ctx.createBufferSource();
         src.buffer = buffer;
         const g = ctx.createGain();
-        g.gain.value = gainVal;
         src.connect(g);
         g.connect(ctx.destination);
 
         if (fromSec <= clip.startTime) {
-          src.start(now + (clip.startTime - fromSec), clip.trimStart, span);
+          const startAt = now + (clip.startTime - fromSec);
+          applyAudioFadeEnvelope(
+            g.gain,
+            gainVal,
+            startAt,
+            0,
+            span,
+            clip.fadeInSec ?? 0,
+            clip.fadeOutSec ?? 0,
+          );
+          src.start(startAt, clip.trimStart, span);
         } else {
           const passed = fromSec - clip.startTime;
           const remaining = span - passed;
           if (remaining > 0.03) {
+            applyAudioFadeEnvelope(
+              g.gain,
+              gainVal,
+              now,
+              passed,
+              span,
+              clip.fadeInSec ?? 0,
+              clip.fadeOutSec ?? 0,
+            );
             src.start(now, clip.trimStart + passed, remaining);
           }
         }
@@ -1380,6 +1466,15 @@ export function TimelineEditor({
                           onPointerCancel={handlePosDragUp}
                           title={`V2: ${ov.title} (${ov.startTime.toFixed(1)}s〜 / ${span.toFixed(1)}秒) — ドラッグで移動・左右端で長さ調整`}
                         >
+                          <FadeRampOverlays
+                            fadeInSec={ov.fadeInSec}
+                            fadeOutSec={ov.fadeOutSec}
+                            spanSec={span}
+                            pxPerSec={pxPerSec}
+                            clipWidthPx={widthPx}
+                            variant="video"
+                          />
+
                           <div
                             className="nle-trim-handle nle-trim-handle-left"
                             onPointerDown={(e) => handleV2PointerDown(e, ov, 'trim-left')}
@@ -1418,7 +1513,7 @@ export function TimelineEditor({
                   )}
                 </div>
 
-                {/* V1 Main Video Track Lane (Blue) */}
+                {/* V1 Main Video Track Lane (Blue) + Cut-Point Transitions */}
                 <div
                   className={`nle-lane nle-lane-compact nle-lane-v1 ${
                     mixer.v1Visible ? '' : 'is-track-dimmed'
@@ -1431,94 +1526,159 @@ export function TimelineEditor({
                       <span>上部の「クリップ録画」で9:16素材を V1 に収録（端ドラッグでトリミング・再生ヘッドで分割）</span>
                     </div>
                   ) : (
-                    v1Layouts.map(({ clip, index, startSec, span }) => {
-                      const widthPx = Math.max(54, Math.round(span * pxPerSec));
-                      const leftPx = Math.round(startSec * pxPerSec);
-                      const isSelected = selectedItem?.track === 'v1' && selectedItem.id === clip.id;
-                      const isDragging = dragIndex === index;
-                      const isDragOver =
-                        dragOverIndex === index && dragIndex !== null && dragIndex !== index;
+                    <>
+                      {v1Layouts.map(({ clip, index, startSec, span }) => {
+                        const widthPx = Math.max(54, Math.round(span * pxPerSec));
+                        const leftPx = Math.round(startSec * pxPerSec);
+                        const isSelected = selectedItem?.track === 'v1' && selectedItem.id === clip.id;
+                        const isDragging = dragIndex === index;
+                        const isDragOver =
+                          dragOverIndex === index && dragIndex !== null && dragIndex !== index;
 
-                      return (
-                        <div
-                          key={clip.id}
-                          role="listitem"
-                          draggable={!isExporting}
-                          onDragStart={(e) => {
-                            setDragIndex(index);
-                            e.dataTransfer.effectAllowed = 'move';
-                            e.dataTransfer.setData('text/plain', String(index));
-                          }}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = 'move';
-                            if (dragOverIndex !== index) setDragOverIndex(index);
-                          }}
-                          onDragLeave={() => {
-                            if (dragOverIndex === index) setDragOverIndex(null);
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            if (dragIndex !== null && dragIndex !== index) {
-                              onMoveClip(dragIndex, index);
-                            }
-                            setDragIndex(null);
-                            setDragOverIndex(null);
-                          }}
-                          onDragEnd={() => {
-                            setDragIndex(null);
-                            setDragOverIndex(null);
-                          }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectItem({ track: 'v1', id: clip.id });
-                          }}
-                          onDoubleClick={(e) => {
-                            e.stopPropagation();
-                            onPreviewSingle(clip.id);
-                          }}
-                          className={`nle-clip-bar nle-clip-compact ${isSelected ? 'is-selected' : ''} ${
-                            isDragging ? 'is-dragging' : ''
-                          } ${isDragOver ? 'is-drag-over' : ''}`}
-                          style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
-                          title={`V1 #${index + 1}: ${clip.title} (${span.toFixed(1)}秒)`}
-                        >
+                        return (
                           <div
-                            className="nle-trim-handle nle-trim-handle-left"
-                            onPointerDown={(e) => handleV1TrimDown(e, clip, 'left')}
-                            onPointerMove={handleV1TrimMove}
-                            onPointerUp={handleV1TrimUp}
-                            onPointerCancel={handleV1TrimUp}
-                            title="左端ドラッグでイン点をトリミング"
-                          />
+                            key={clip.id}
+                            role="listitem"
+                            draggable={!isExporting}
+                            onDragStart={(e) => {
+                              setDragIndex(index);
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', String(index));
+                            }}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = 'move';
+                              if (dragOverIndex !== index) setDragOverIndex(index);
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverIndex === index) setDragOverIndex(null);
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              if (dragIndex !== null && dragIndex !== index) {
+                                onMoveClip(dragIndex, index);
+                              }
+                              setDragIndex(null);
+                              setDragOverIndex(null);
+                            }}
+                            onDragEnd={() => {
+                              setDragIndex(null);
+                              setDragOverIndex(null);
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectItem({ track: 'v1', id: clip.id });
+                            }}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              onPreviewSingle(clip.id);
+                            }}
+                            className={`nle-clip-bar nle-clip-compact ${isSelected ? 'is-selected' : ''} ${
+                              isDragging ? 'is-dragging' : ''
+                            } ${isDragOver ? 'is-drag-over' : ''}`}
+                            style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                            title={`V1 #${index + 1}: ${clip.title} (${span.toFixed(1)}秒)`}
+                          >
+                            <FadeRampOverlays
+                              fadeInSec={clip.fadeInSec}
+                              fadeOutSec={clip.fadeOutSec}
+                              spanSec={span}
+                              pxPerSec={pxPerSec}
+                              clipWidthPx={widthPx}
+                              variant="video"
+                            />
 
-                          <div className="nle-pos-inner">
-                            {clip.thumbnailUrl && (
-                              <img
-                                src={clip.thumbnailUrl}
-                                alt={clip.title}
-                                className="nle-pos-thumb"
-                                draggable={false}
+                            <div
+                              className="nle-trim-handle nle-trim-handle-left"
+                              onPointerDown={(e) => handleV1TrimDown(e, clip, 'left')}
+                              onPointerMove={handleV1TrimMove}
+                              onPointerUp={handleV1TrimUp}
+                              onPointerCancel={handleV1TrimUp}
+                              title="左端ドラッグでイン点をトリミング"
+                            />
+
+                            <div className="nle-pos-inner">
+                              {clip.thumbnailUrl && (
+                                <img
+                                  src={clip.thumbnailUrl}
+                                  alt={clip.title}
+                                  className="nle-pos-thumb"
+                                  draggable={false}
+                                />
+                              )}
+                              <span className="nle-pos-title">
+                                <span className="nle-clip-idx">#{index + 1}</span>
+                                {clip.title}
+                              </span>
+                              <span className="nle-pos-dur">{span.toFixed(1)}s</span>
+                            </div>
+
+                            <div
+                              className="nle-trim-handle nle-trim-handle-right"
+                              onPointerDown={(e) => handleV1TrimDown(e, clip, 'right')}
+                              onPointerMove={handleV1TrimMove}
+                              onPointerUp={handleV1TrimUp}
+                              onPointerCancel={handleV1TrimUp}
+                              title="右端ドラッグでアウト点をトリミング"
+                            />
+                          </div>
+                        );
+                      })}
+
+                      {/* Cut-Point Transition Badges between adjacent V1 clips */}
+                      {v1Layouts.slice(1).map(({ clip, index, startSec }) => {
+                        const cutPx = Math.round(startSec * pxPerSec);
+                        const trans = clip.transitionIn;
+                        const transType: TransitionType = trans?.type ?? 'none';
+                        const transDur = trans?.duration ?? 0.4;
+                        const hasActive = transType !== 'none';
+                        const meta = TRANSITION_OPTIONS.find((t) => t.type === transType);
+                        const isOpen = openTransitionClipId === clip.id;
+                        const spanPx = hasActive ? Math.max(20, Math.round(transDur * pxPerSec)) : 0;
+
+                        return (
+                          <div
+                            key={`cut-trans-${clip.id}`}
+                            className="nle-cut-trans-anchor"
+                            style={{ left: `${cutPx}px` }}
+                          >
+                            {hasActive && (
+                              <div
+                                className={`nle-cut-trans-span is-type-${transType}`}
+                                style={{ width: `${spanPx}px` }}
+                                aria-hidden="true"
                               />
                             )}
-                            <span className="nle-pos-title">
-                              <span className="nle-clip-idx">#{index + 1}</span>
-                              {clip.title}
-                            </span>
-                            <span className="nle-pos-dur">{span.toFixed(1)}s</span>
+                            <button
+                              id={`btn-cut-transition-${index}`}
+                              type="button"
+                              className={`nle-cut-trans-btn ${
+                                hasActive ? `is-active is-type-${transType}` : ''
+                              } ${isOpen ? 'is-open' : ''}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenTransitionClipId((cur) => (cur === clip.id ? null : clip.id));
+                              }}
+                              disabled={isExporting}
+                              title={
+                                hasActive
+                                  ? `トランジション: ${meta?.label ?? transType} (${transDur.toFixed(1)}s) — クリックして変更`
+                                  : `カット点 #${index}→#${index + 1} に映像トランジションを追加`
+                              }
+                              aria-label={`カット点 ${index} と ${index + 1} のトランジション設定`}
+                              aria-expanded={isOpen}
+                            >
+                              <Sparkles size={9} />
+                              {hasActive && (
+                                <span className="nle-cut-trans-label">
+                                  {meta?.shortLabel ?? transType}
+                                </span>
+                              )}
+                            </button>
                           </div>
-
-                          <div
-                            className="nle-trim-handle nle-trim-handle-right"
-                            onPointerDown={(e) => handleV1TrimDown(e, clip, 'right')}
-                            onPointerMove={handleV1TrimMove}
-                            onPointerUp={handleV1TrimUp}
-                            onPointerCancel={handleV1TrimUp}
-                            title="右端ドラッグでアウト点をトリミング"
-                          />
-                        </div>
-                      );
-                    })
+                        );
+                      })}
+                    </>
                   )}
                 </div>
 
@@ -1570,6 +1730,15 @@ export function TimelineEditor({
                               <span key={i} style={{ height: `${h}%` }} />
                             ))}
                           </div>
+
+                          <FadeRampOverlays
+                            fadeInSec={ac.fadeInSec}
+                            fadeOutSec={ac.fadeOutSec}
+                            spanSec={span}
+                            pxPerSec={pxPerSec}
+                            clipWidthPx={widthPx}
+                            variant="audio"
+                          />
 
                           <div
                             className="nle-trim-handle nle-trim-handle-left"
@@ -1646,6 +1815,15 @@ export function TimelineEditor({
                               <span key={i} style={{ height: `${h}%` }} />
                             ))}
                           </div>
+
+                          <FadeRampOverlays
+                            fadeInSec={ac.fadeInSec}
+                            fadeOutSec={ac.fadeOutSec}
+                            spanSec={span}
+                            pxPerSec={pxPerSec}
+                            clipWidthPx={widthPx}
+                            variant="audio"
+                          />
 
                           <div
                             className="nle-trim-handle nle-trim-handle-left"
@@ -1786,14 +1964,51 @@ export function TimelineEditor({
                       onUpdateClipTrim(selectedV1Layout.clip.id, selectedV1Layout.clip.trimStart, clamped);
                     }}
                   />
+                  <label htmlFor="slider-v1-fade-in">
+                    フェードIN <span className="mono-val">{(selectedV1Layout.clip.fadeInSec ?? 0).toFixed(1)}s</span>
+                  </label>
+                  <input
+                    id="slider-v1-fade-in"
+                    type="range"
+                    className="nle-insp-fade-range"
+                    min={0}
+                    max={2.0}
+                    step={0.1}
+                    value={selectedV1Layout.clip.fadeInSec ?? 0}
+                    disabled={isExporting}
+                    onChange={(e) =>
+                      onUpdateClipMeta(selectedV1Layout.clip.id, {
+                        fadeInSec: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <label htmlFor="slider-v1-fade-out">
+                    フェードOUT <span className="mono-val">{(selectedV1Layout.clip.fadeOutSec ?? 0).toFixed(1)}s</span>
+                  </label>
+                  <input
+                    id="slider-v1-fade-out"
+                    type="range"
+                    className="nle-insp-fade-range"
+                    min={0}
+                    max={2.0}
+                    step={0.1}
+                    value={selectedV1Layout.clip.fadeOutSec ?? 0}
+                    disabled={isExporting}
+                    onChange={(e) =>
+                      onUpdateClipMeta(selectedV1Layout.clip.id, {
+                        fadeOutSec: Number(e.target.value),
+                      })
+                    }
+                  />
                   <button
                     type="button"
                     className="nle-mini-btn"
-                    onClick={() =>
-                      onUpdateClipTrim(selectedV1Layout.clip.id, 0, selectedV1Layout.clip.duration)
-                    }
+                    onClick={() => {
+                      onUpdateClipTrim(selectedV1Layout.clip.id, 0, selectedV1Layout.clip.duration);
+                      onUpdateClipMeta(selectedV1Layout.clip.id, { fadeInSec: 0, fadeOutSec: 0 });
+                    }}
                     disabled={isExporting}
-                    title="トリミングをリセット"
+                    title="トリミングとフェードをリセット"
                   >
                     <RotateCcw size={11} />
                     <span>戻す</span>
@@ -1873,6 +2088,40 @@ export function TimelineEditor({
                     onChange={(e) =>
                       onUpdateOverlayClip(selectedV2Clip.id, {
                         opacity: Number(e.target.value) / 100,
+                      })
+                    }
+                  />
+                  <label htmlFor="slider-v2-fade-in">
+                    フェードIN <span className="mono-val">{(selectedV2Clip.fadeInSec ?? 0).toFixed(1)}s</span>
+                  </label>
+                  <input
+                    id="slider-v2-fade-in"
+                    type="range"
+                    className="nle-insp-fade-range"
+                    min={0}
+                    max={2.0}
+                    step={0.1}
+                    value={selectedV2Clip.fadeInSec ?? 0}
+                    onChange={(e) =>
+                      onUpdateOverlayClip(selectedV2Clip.id, {
+                        fadeInSec: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <label htmlFor="slider-v2-fade-out">
+                    フェードOUT <span className="mono-val">{(selectedV2Clip.fadeOutSec ?? 0).toFixed(1)}s</span>
+                  </label>
+                  <input
+                    id="slider-v2-fade-out"
+                    type="range"
+                    className="nle-insp-fade-range"
+                    min={0}
+                    max={2.0}
+                    step={0.1}
+                    value={selectedV2Clip.fadeOutSec ?? 0}
+                    onChange={(e) =>
+                      onUpdateOverlayClip(selectedV2Clip.id, {
+                        fadeOutSec: Number(e.target.value),
                       })
                     }
                   />
@@ -1978,6 +2227,40 @@ export function TimelineEditor({
                       onUpdateAudioClip(selectedAudioClip.id, { volume: Number(e.target.value) })
                     }
                   />
+                  <label htmlFor="slider-audio-fade-in">
+                    フェードIN <span className="mono-val">{(selectedAudioClip.fadeInSec ?? 0).toFixed(1)}s</span>
+                  </label>
+                  <input
+                    id="slider-audio-fade-in"
+                    type="range"
+                    className="nle-insp-fade-range"
+                    min={0}
+                    max={3.0}
+                    step={0.1}
+                    value={selectedAudioClip.fadeInSec ?? 0}
+                    onChange={(e) =>
+                      onUpdateAudioClip(selectedAudioClip.id, {
+                        fadeInSec: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <label htmlFor="slider-audio-fade-out">
+                    フェードOUT <span className="mono-val">{(selectedAudioClip.fadeOutSec ?? 0).toFixed(1)}s</span>
+                  </label>
+                  <input
+                    id="slider-audio-fade-out"
+                    type="range"
+                    className="nle-insp-fade-range"
+                    min={0}
+                    max={3.0}
+                    step={0.1}
+                    value={selectedAudioClip.fadeOutSec ?? 0}
+                    onChange={(e) =>
+                      onUpdateAudioClip(selectedAudioClip.id, {
+                        fadeOutSec: Number(e.target.value),
+                      })
+                    }
+                  />
                 </div>
               </>
             ) : null}
@@ -1994,6 +2277,113 @@ export function TimelineEditor({
               </button>
             </div>
           )}
+
+          {/* Floating Cut-Point Transition Picker Popover */}
+          {(() => {
+            const targetLayout = openTransitionClipId
+              ? v1Layouts.find((l) => l.clip.id === openTransitionClipId && l.index > 0) ?? null
+              : null;
+            if (!targetLayout) return null;
+            const prevClip = v1Layouts[targetLayout.index - 1]?.clip;
+            const curTrans: ClipTransition = targetLayout.clip.transitionIn ?? {
+              type: 'none',
+              duration: 0.4,
+            };
+
+            return (
+              <div
+                id="nle-transition-popover"
+                className="nle-transition-popover"
+                role="dialog"
+                aria-label="カット点トランジション設定"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="nle-trans-pop-header">
+                  <div className="nle-trans-pop-title">
+                    <Sparkles size={13} />
+                    <span>
+                      カット点トランジション（#{targetLayout.index}{' '}
+                      {prevClip?.title.slice(0, 10) ?? ''} → #{targetLayout.index + 1}{' '}
+                      {targetLayout.clip.title.slice(0, 10)}）
+                    </span>
+                  </div>
+                  <button
+                    id="btn-trans-popover-close"
+                    type="button"
+                    className="nle-mini-btn"
+                    onClick={() => setOpenTransitionClipId(null)}
+                    aria-label="閉じる"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+
+                <div className="nle-trans-options-grid">
+                  {TRANSITION_OPTIONS.map((opt) => {
+                    const isActive = curTrans.type === opt.type;
+                    return (
+                      <button
+                        key={opt.type}
+                        id={`btn-trans-opt-${opt.type}`}
+                        type="button"
+                        className={`nle-trans-opt-btn is-type-${opt.type} ${isActive ? 'is-active' : ''}`}
+                        onClick={() => {
+                          onUpdateClipMeta(targetLayout.clip.id, {
+                            transitionIn: {
+                              type: opt.type,
+                              duration: curTrans.duration || 0.4,
+                            },
+                          });
+                        }}
+                      >
+                        <span className="nle-trans-opt-name">{opt.label}</span>
+                        <span className="nle-trans-opt-desc">{opt.description}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="nle-trans-dur-row">
+                  <label htmlFor="slider-trans-duration">
+                    トランジション長さ{' '}
+                    <span className="mono-val">{(curTrans.duration || 0.4).toFixed(1)}s</span>
+                  </label>
+                  <input
+                    id="slider-trans-duration"
+                    type="range"
+                    min={0.2}
+                    max={1.0}
+                    step={0.1}
+                    value={curTrans.duration || 0.4}
+                    disabled={curTrans.type === 'none'}
+                    onChange={(e) => {
+                      onUpdateClipMeta(targetLayout.clip.id, {
+                        transitionIn: {
+                          type: curTrans.type,
+                          duration: Number(e.target.value),
+                        },
+                      });
+                    }}
+                  />
+                  <button
+                    id="btn-trans-preview-cut"
+                    type="button"
+                    className="nle-mini-btn"
+                    onClick={() => {
+                      const previewStart = Math.max(0, Number((targetLayout.startSec - 0.8).toFixed(2)));
+                      onPlayheadChange(previewStart);
+                      onIsPlayingChange(true);
+                      setOpenTransitionClipId(null);
+                    }}
+                    title="カット点の少し手前から再生してトランジションを確認"
+                  >
+                    <Play size={11} />
+                    <span>この境界を確認再生</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </>
       )}
     </section>

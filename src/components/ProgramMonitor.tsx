@@ -8,14 +8,22 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
-import type {
-  AspectRatio,
-  AudioTrackClip,
-  OverlayClip,
-  TimelineClip,
-  TrackMixerState,
+import {
+  TRANSITION_OPTIONS,
+  type AspectRatio,
+  type AudioTrackClip,
+  type OverlayClip,
+  type TimelineClip,
+  type TrackMixerState,
 } from '../types';
+import {
+  buildV1SpanLayouts,
+  computeVideoFadeFactor,
+  evaluateV1FrameAtTime,
+  type V1SpanLayout,
+} from '../utils/timelineEffects';
 
 interface ProgramMonitorProps {
   aspectRatio: AspectRatio;
@@ -41,6 +49,95 @@ function formatTimecode(sec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(wholeSec).padStart(2, '0')}.${tenths}`;
 }
 
+function syncVideoElementSlot(
+  video: HTMLVideoElement | null,
+  loadedKeyRef: { current: string | null },
+  slot: { span: V1SpanLayout; videoTimeSec: number } | null,
+  v1UrlMap: Map<string, string>,
+  isPlaying: boolean,
+  isPlayingRef: { current: boolean },
+  isVisible: boolean,
+  allowAudio: boolean,
+  v1Volume: number,
+  clearWhenEmpty: boolean,
+) {
+  if (!video) return;
+
+  if (!slot || !isVisible) {
+    if (!video.paused) video.pause();
+    video.muted = true;
+    if (!slot && clearWhenEmpty && loadedKeyRef.current !== null) {
+      loadedKeyRef.current = null;
+      video.removeAttribute('src');
+      video.load();
+    }
+    return;
+  }
+
+  const url = v1UrlMap.get(slot.span.clip.id);
+  if (!url) return;
+
+  video.muted = !isPlaying || !allowAudio;
+  video.volume = Math.max(0, Math.min(1, v1Volume / 100));
+
+  const clipKey = `${slot.span.clip.id}:${url}`;
+  if (loadedKeyRef.current !== clipKey) {
+    loadedKeyRef.current = clipKey;
+    const seekAndMaybePlay = () => {
+      video.removeEventListener('loadedmetadata', seekAndMaybePlay);
+      try {
+        const maxDur =
+          Number.isFinite(video.duration) && video.duration > 0
+            ? Math.max(0, video.duration - 0.03)
+            : slot.videoTimeSec;
+        video.currentTime = Math.max(0, Math.min(slot.videoTimeSec, maxDur));
+      } catch {
+        // ignore seek error before metadata ready
+      }
+      if (isPlayingRef.current) {
+        void video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    };
+    video.addEventListener('loadedmetadata', seekAndMaybePlay);
+    video.src = url;
+    video.load();
+    return;
+  }
+
+  if (video.readyState >= 1) {
+    const maxDur =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? Math.max(0, video.duration - 0.03)
+        : slot.videoTimeSec;
+    const clampedTarget = Math.max(0, Math.min(slot.videoTimeSec, maxDur));
+    const drift = Math.abs(video.currentTime - clampedTarget);
+
+    if (!isPlaying) {
+      if (!video.paused) video.pause();
+      if (drift > 0.03 && !video.seeking) {
+        try {
+          video.currentTime = clampedTarget;
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      if (drift > 0.28 && !video.seeking) {
+        try {
+          video.currentTime = clampedTarget;
+        } catch {
+          // ignore
+        }
+      }
+      if (video.paused && video.readyState >= 2) {
+        void video.play().catch(() => {});
+      }
+    }
+  }
+}
+
 export function ProgramMonitor({
   aspectRatio,
   clips,
@@ -57,25 +154,22 @@ export function ProgramMonitor({
 }: ProgramMonitorProps) {
   const [showSafeFrame, setShowSafeFrame] = useState(false);
 
-  const v1VideoRef = useRef<HTMLVideoElement | null>(null);
+  const v1PrimaryRef = useRef<HTMLVideoElement | null>(null);
+  const v1SecondaryRef = useRef<HTMLVideoElement | null>(null);
+  const loadedPrimaryKeyRef = useRef<string | null>(null);
+  const loadedSecondaryKeyRef = useRef<string | null>(null);
   const v2VideoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
-  const loadedV1KeyRef = useRef<string | null>(null);
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
 
-  // Precompute V1 sequential spans (identical to TimelineEditor & videoExporter)
-  const v1Spans = useMemo(() => {
-    let cursor = 0;
-    return clips.map((clip, index) => {
-      const start = Math.max(0, Math.min(clip.trimStart, Math.max(0, clip.duration - 0.1)));
-      const end = Math.max(start + 0.1, Math.min(clip.trimEnd, clip.duration));
-      const span = end - start;
-      const timelineStart = cursor;
-      const timelineEnd = cursor + span;
-      cursor = timelineEnd;
-      return { clip, index, start, end, span, timelineStart, timelineEnd };
-    });
-  }, [clips]);
+  // Precompute V1 sequential spans via unified timelineEffects helper
+  const v1Spans = useMemo(() => buildV1SpanLayouts(clips), [clips]);
+
+  // Evaluate exact V1 visual state (primary, optional transition partner, fade, veil)
+  const evaluatedV1 = useMemo(
+    () => evaluateV1FrameAtTime(v1Spans, playheadSec),
+    [v1Spans, playheadSec],
+  );
 
   // Object URLs for V1 & V2 media blobs
   const v1UrlMap = useMemo(() => {
@@ -104,105 +198,45 @@ export function ProgramMonitor({
     };
   }, [v2UrlMap]);
 
-  // Active V1 span at current playhead (hold last frame cleanly at exact V1 end)
-  const activeV1Span = useMemo(() => {
-    if (v1Spans.length === 0) return null;
-    const hit = v1Spans.find(
-      (s) => playheadSec >= s.timelineStart && playheadSec < s.timelineEnd,
-    );
-    if (hit) return hit;
-    const last = v1Spans[v1Spans.length - 1];
-    if (Math.abs(playheadSec - last.timelineEnd) <= 0.08) {
-      return last;
-    }
-    return null;
-  }, [v1Spans, playheadSec]);
-
-  // Sync V1 <video> element for both instant scrubbing and real-time playback
+  // Sync primary & secondary V1 <video> elements (supports cut transitions + instant scrubbing)
   useEffect(() => {
-    const video = v1VideoRef.current;
-    if (!video) return;
+    const hasSecondary = Boolean(evaluatedV1.secondary);
+    const secondaryOwnsAudio =
+      hasSecondary &&
+      evaluatedV1.secondary !== null &&
+      playheadSec >= evaluatedV1.secondary.span.timelineStart;
 
-    if (!activeV1Span || !mixer.v1Visible) {
-      if (!video.paused) video.pause();
-      if (!activeV1Span && loadedV1KeyRef.current !== null && clips.length === 0) {
-        loadedV1KeyRef.current = null;
-        video.removeAttribute('src');
-        video.load();
-      }
-      return;
-    }
+    const primaryAllowAudio = !mixer.v1Muted && !secondaryOwnsAudio;
+    const secondaryAllowAudio = !mixer.v1Muted && secondaryOwnsAudio;
 
-    const url = v1UrlMap.get(activeV1Span.clip.id);
-    if (!url) return;
-
-    const rawOffset = Math.max(
-      0,
-      Math.min(activeV1Span.span, playheadSec - activeV1Span.timelineStart),
+    syncVideoElementSlot(
+      v1PrimaryRef.current,
+      loadedPrimaryKeyRef,
+      evaluatedV1.primary,
+      v1UrlMap,
+      isPlaying,
+      isPlayingRef,
+      mixer.v1Visible,
+      primaryAllowAudio,
+      mixer.v1Volume,
+      clips.length === 0,
     );
-    const targetVideoTime = Math.min(activeV1Span.end - 0.02, activeV1Span.start + rawOffset);
 
-    video.muted = !isPlaying || mixer.v1Muted;
-    video.volume = Math.max(0, Math.min(1, mixer.v1Volume / 100));
-
-    const clipKey = `${activeV1Span.clip.id}:${url}`;
-    if (loadedV1KeyRef.current !== clipKey) {
-      loadedV1KeyRef.current = clipKey;
-      const seekAndMaybePlay = () => {
-        video.removeEventListener('loadedmetadata', seekAndMaybePlay);
-        try {
-          const maxDur =
-            Number.isFinite(video.duration) && video.duration > 0
-              ? Math.max(0, video.duration - 0.03)
-              : targetVideoTime;
-          video.currentTime = Math.max(0, Math.min(targetVideoTime, maxDur));
-        } catch {
-          // ignore seek error before metadata ready
-        }
-        if (isPlayingRef.current) {
-          void video.play().catch(() => {});
-        } else {
-          video.pause();
-        }
-      };
-      video.addEventListener('loadedmetadata', seekAndMaybePlay);
-      video.src = url;
-      video.load();
-      return;
-    }
-
-    if (video.readyState >= 1) {
-      const drift = Math.abs(video.currentTime - targetVideoTime);
-      const maxDur =
-        Number.isFinite(video.duration) && video.duration > 0
-          ? Math.max(0, video.duration - 0.03)
-          : targetVideoTime;
-      const clampedTarget = Math.max(0, Math.min(targetVideoTime, maxDur));
-
-      if (!isPlaying) {
-        if (!video.paused) video.pause();
-        if (drift > 0.03 && !video.seeking) {
-          try {
-            video.currentTime = clampedTarget;
-          } catch {
-            // ignore
-          }
-        }
-      } else {
-        if (drift > 0.28 && !video.seeking) {
-          try {
-            video.currentTime = clampedTarget;
-          } catch {
-            // ignore
-          }
-        }
-        if (video.paused && video.readyState >= 2) {
-          void video.play().catch(() => {});
-        }
-      }
-    }
+    syncVideoElementSlot(
+      v1SecondaryRef.current,
+      loadedSecondaryKeyRef,
+      evaluatedV1.secondary,
+      v1UrlMap,
+      isPlaying,
+      isPlayingRef,
+      mixer.v1Visible,
+      secondaryAllowAudio,
+      mixer.v1Volume,
+      clips.length === 0,
+    );
   }, [
-    activeV1Span,
+    evaluatedV1.primary,
+    evaluatedV1.secondary,
     clips.length,
     v1UrlMap,
     playheadSec,
@@ -291,7 +325,36 @@ export function ProgramMonitor({
     [mixer.a2Muted, a2Clips, playheadSec],
   );
 
+  const activeTransitionLabel = useMemo(() => {
+    if (evaluatedV1.activeTransitionType === 'none') return null;
+    return (
+      TRANSITION_OPTIONS.find((t) => t.type === evaluatedV1.activeTransitionType)?.shortLabel ?? null
+    );
+  }, [evaluatedV1.activeTransitionType]);
+
   const hasTimelineContent = totalDuration > 0;
+
+  const primaryStyle = useMemo(() => {
+    if (!hasTimelineContent || !mixer.v1Visible || !evaluatedV1.primary) {
+      return { opacity: 0, transform: 'none' };
+    }
+    const { opacity, translateXPct, scale } = evaluatedV1.primary.transform;
+    return {
+      opacity,
+      transform: `translate3d(${translateXPct.toFixed(2)}%, 0, 0) scale(${scale.toFixed(4)})`,
+    };
+  }, [hasTimelineContent, mixer.v1Visible, evaluatedV1.primary]);
+
+  const secondaryStyle = useMemo(() => {
+    if (!hasTimelineContent || !mixer.v1Visible || !evaluatedV1.secondary) {
+      return { opacity: 0, transform: 'none' };
+    }
+    const { opacity, translateXPct, scale } = evaluatedV1.secondary.transform;
+    return {
+      opacity,
+      transform: `translate3d(${translateXPct.toFixed(2)}%, 0, 0) scale(${scale.toFixed(4)})`,
+    };
+  }, [hasTimelineContent, mixer.v1Visible, evaluatedV1.secondary]);
 
   return (
     <div
@@ -367,18 +430,38 @@ export function ProgramMonitor({
           onClick={hasTimelineContent ? onTogglePlay : undefined}
           title={hasTimelineContent ? 'クリックで再生 / 一時停止' : undefined}
         >
-          {/* V1 Main Video Layer */}
+          {/* V1 Primary Video Layer */}
           <video
-            ref={v1VideoRef}
+            ref={v1PrimaryRef}
             className="program-v1-video"
-            style={{
-              opacity: hasTimelineContent && mixer.v1Visible && activeV1Span ? 1 : 0,
-            }}
+            style={primaryStyle}
             playsInline
             preload="auto"
           />
 
-          {/* V2 Overlay Image / Video Layers */}
+          {/* V1 Secondary Video Layer (for Dissolve / Slide / Zoom Cut Transitions) */}
+          <video
+            ref={v1SecondaryRef}
+            className="program-v1-video is-secondary"
+            style={secondaryStyle}
+            playsInline
+            preload="auto"
+          />
+
+          {/* Dip-to-Black / Dip-to-White Transition Veil */}
+          {hasTimelineContent && evaluatedV1.veilColor && evaluatedV1.veilOpacity > 0.005 && (
+            <div
+              id="program-transition-veil"
+              className="program-transition-veil"
+              style={{
+                backgroundColor: evaluatedV1.veilColor,
+                opacity: evaluatedV1.veilOpacity,
+              }}
+              aria-hidden="true"
+            />
+          )}
+
+          {/* V2 Overlay Image / Video Layers (with per-clip video fade in/out) */}
           {hasTimelineContent &&
             overlayClips.map((ov) => {
               const url = v2UrlMap.get(ov.id);
@@ -386,8 +469,18 @@ export function ProgramMonitor({
               const span = Math.max(0.2, ov.trimEnd - ov.trimStart);
               const isActive =
                 mixer.v2Visible && playheadSec >= ov.startTime && playheadSec <= ov.startTime + span;
+              const fadeFactor = isActive
+                ? computeVideoFadeFactor(
+                    playheadSec - ov.startTime,
+                    span,
+                    ov.fadeInSec,
+                    ov.fadeOutSec,
+                  )
+                : 0;
+              const effectiveOpacity = ov.opacity * fadeFactor;
+
               if (ov.mediaType === 'image') {
-                if (!isActive) return null;
+                if (!isActive || effectiveOpacity <= 0.004) return null;
                 return (
                   <img
                     key={ov.id}
@@ -396,7 +489,7 @@ export function ProgramMonitor({
                     className="program-v2-overlay"
                     style={{
                       objectFit: ov.fit,
-                      opacity: ov.opacity,
+                      opacity: effectiveOpacity,
                     }}
                   />
                 );
@@ -415,7 +508,7 @@ export function ProgramMonitor({
                   className="program-v2-overlay"
                   style={{
                     objectFit: ov.fit,
-                    opacity: isActive ? ov.opacity : 0,
+                    opacity: isActive ? effectiveOpacity : 0,
                   }}
                 />
               );
@@ -460,29 +553,36 @@ export function ProgramMonitor({
             </div>
           )}
 
-          {/* Subtle Live Track Activity Pills */}
-          {hasTimelineContent && (activeOverlaysNow.length > 0 || activeA1Now || activeA2Now) && (
-            <div className="program-track-pills" aria-hidden="true">
-              {activeOverlaysNow.length > 0 && (
-                <span className="preview-pill is-v2">
-                  <Layers size={10} />
-                  <span>V2: {activeOverlaysNow[activeOverlaysNow.length - 1].title}</span>
-                </span>
-              )}
-              {activeA1Now && (
-                <span className="preview-pill is-a1">
-                  <AudioLines size={10} />
-                  <span>A1: {activeA1Now.title}</span>
-                </span>
-              )}
-              {activeA2Now && (
-                <span className="preview-pill is-a2">
-                  <Music size={10} />
-                  <span>A2: {activeA2Now.title}</span>
-                </span>
-              )}
-            </div>
-          )}
+          {/* Subtle Live Track & Transition Activity Pills */}
+          {hasTimelineContent &&
+            (activeTransitionLabel || activeOverlaysNow.length > 0 || activeA1Now || activeA2Now) && (
+              <div className="program-track-pills" aria-hidden="true">
+                {activeTransitionLabel && (
+                  <span className="preview-pill is-transition">
+                    <Sparkles size={10} />
+                    <span>TR: {activeTransitionLabel}</span>
+                  </span>
+                )}
+                {activeOverlaysNow.length > 0 && (
+                  <span className="preview-pill is-v2">
+                    <Layers size={10} />
+                    <span>V2: {activeOverlaysNow[activeOverlaysNow.length - 1].title}</span>
+                  </span>
+                )}
+                {activeA1Now && (
+                  <span className="preview-pill is-a1">
+                    <AudioLines size={10} />
+                    <span>A1: {activeA1Now.title}</span>
+                  </span>
+                )}
+                {activeA2Now && (
+                  <span className="preview-pill is-a2">
+                    <Music size={10} />
+                    <span>A2: {activeA2Now.title}</span>
+                  </span>
+                )}
+              </div>
+            )}
         </div>
       </div>
     </div>

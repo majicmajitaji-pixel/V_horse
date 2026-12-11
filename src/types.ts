@@ -139,6 +139,33 @@ export interface AivisTtsSettings {
   syncWithFlip: boolean;
 }
 
+export type TransitionType =
+  | 'none'
+  | 'dissolve'
+  | 'dip-black'
+  | 'dip-white'
+  | 'slide'
+  | 'zoom';
+
+export interface ClipTransition {
+  type: TransitionType;
+  duration: number; // 0.2..1.0 seconds (default 0.4)
+}
+
+export const TRANSITION_OPTIONS: Array<{
+  type: TransitionType;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  { type: 'none', label: 'なし（ハードカット）', shortLabel: 'なし', description: '通常のカット切り替え' },
+  { type: 'dissolve', label: 'クロスディゾルブ', shortLabel: 'ディゾルブ', description: '前後が滑らかに溶け合う' },
+  { type: 'dip-black', label: '暗転フェード', shortLabel: '暗転', description: '黒に落ちて次カットへ' },
+  { type: 'dip-white', label: 'ホワイトフラッシュ', shortLabel: '白フラッシュ', description: '白く光って決めカットへ' },
+  { type: 'slide', label: 'スライド', shortLabel: 'スライド', description: '右から左へ勢いよく切替' },
+  { type: 'zoom', label: 'ズーム切り替え', shortLabel: 'ズーム', description: 'ショート動画向けズーム切替' },
+];
+
 export interface TimelineClip {
   id: string;
   order: number;
@@ -147,6 +174,9 @@ export interface TimelineClip {
   duration: number; // full recorded duration in seconds
   trimStart: number; // seconds
   trimEnd: number; // seconds
+  fadeInSec?: number; // 0.0..2.0 seconds
+  fadeOutSec?: number; // 0.0..2.0 seconds
+  transitionIn?: ClipTransition; // transition entering this clip from previous V1 clip
   mimeType: string;
   ext: string;
   thumbnailUrl: string; // JPEG data URL
@@ -164,6 +194,8 @@ export interface OverlayClip {
   duration: number; // full source duration (video) or max editable duration (image)
   trimStart: number; // seconds
   trimEnd: number; // seconds (display span = trimEnd - trimStart)
+  fadeInSec?: number; // 0.0..2.0 seconds
+  fadeOutSec?: number; // 0.0..2.0 seconds
   opacity: number; // 0.1..1.0
   fit: 'contain' | 'cover';
   mimeType: string;
@@ -180,6 +212,8 @@ export interface AudioTrackClip {
   duration: number; // full decoded audio duration in seconds
   trimStart: number; // seconds
   trimEnd: number; // seconds
+  fadeInSec?: number; // 0.0..3.0 seconds
+  fadeOutSec?: number; // 0.0..3.0 seconds
   volume: number; // per-clip multiplier % (0..150, default 100)
   source: 'aivis' | 'upload';
   mimeType: string;

@@ -611,6 +611,46 @@ export default function App() {
     }
   }, []);
 
+  const handleUpdateClipMeta = useCallback(
+    (
+      id: string,
+      patch: Partial<Pick<TimelineClip, 'fadeInSec' | 'fadeOutSec' | 'transitionIn'>>,
+    ) => {
+      const prev = clipsRef.current;
+      let updatedClip: TimelineClip | null = null;
+      const next = prev.map((c) => {
+        if (c.id !== id) return c;
+        const merged = { ...c, ...patch };
+        updatedClip = {
+          ...merged,
+          fadeInSec:
+            merged.fadeInSec !== undefined
+              ? Number(Math.max(0, Math.min(2.0, merged.fadeInSec)).toFixed(1))
+              : undefined,
+          fadeOutSec:
+            merged.fadeOutSec !== undefined
+              ? Number(Math.max(0, Math.min(2.0, merged.fadeOutSec)).toFixed(1))
+              : undefined,
+          transitionIn: merged.transitionIn
+            ? {
+                type: merged.transitionIn.type,
+                duration: Number(
+                  Math.max(0.2, Math.min(1.0, merged.transitionIn.duration || 0.4)).toFixed(1),
+                ),
+              }
+            : undefined,
+        };
+        return updatedClip;
+      });
+      clipsRef.current = next;
+      setClips(next);
+      if (updatedClip) {
+        void saveClipToDb(updatedClip).catch(() => {});
+      }
+    },
+    [],
+  );
+
   const handleSplitClip = useCallback((id: string, splitTimeInClip: number) => {
     const prev = clipsRef.current;
     const idx = prev.findIndex((c) => c.id === id);
@@ -626,12 +666,15 @@ export default function App() {
       ...src,
       title: `${baseTitle} (前半)`,
       trimEnd: splitPoint,
+      fadeOutSec: 0,
     };
     const partB: TimelineClip = {
       ...src,
       id: createClipId(),
       title: `${baseTitle} (後半)`,
       trimStart: splitPoint,
+      fadeInSec: 0,
+      transitionIn: undefined,
       createdAt: Date.now(),
     };
     const next = [...prev];
@@ -1618,6 +1661,7 @@ export default function App() {
           onUpdateMixer={handleUpdateTrackMixer}
           onRenameClip={handleRenameClip}
           onUpdateClipTrim={handleUpdateClipTrim}
+          onUpdateClipMeta={handleUpdateClipMeta}
           onSplitClip={handleSplitClip}
           onMoveClip={handleMoveClip}
           onDuplicateClip={handleDuplicateClip}

@@ -6386,5 +6386,326 @@ input[type='range']::-webkit-slider-thumb {
   }
 }
 
+/* =========================================================
+   Video Cut Transitions & Per-Clip Video/Audio Fade Ramps
+   ========================================================= */
+.program-canvas.has-content {
+  background: #000000;
+}
+
+.program-v1-video {
+  background: transparent;
+  will-change: transform, opacity;
+}
+
+.program-v1-video.is-secondary {
+  z-index: 2;
+}
+
+.program-transition-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.preview-pill.is-transition {
+  background: rgba(245, 158, 11, 0.92);
+  color: #141414;
+}
+
+/* Premiere-Style Visual Fade Ramp Wedges on Clip Bars */
+.nle-fade-ramp {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.nle-fade-ramp.is-in {
+  left: 0;
+}
+
+.nle-fade-ramp.is-out {
+  right: 0;
+}
+
+.nle-fade-ramp .nle-fade-fill {
+  fill: rgba(0, 0, 0, 0.46);
+}
+
+.nle-fade-ramp.is-video .nle-fade-stroke {
+  stroke: rgba(255, 255, 255, 0.88);
+  stroke-width: 2.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.nle-fade-ramp.is-audio .nle-fade-stroke {
+  stroke: rgba(253, 224, 71, 0.92);
+  stroke-width: 2.2;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Cut-Point Transition Badges between Adjacent V1 Clips */
+.nle-cut-trans-anchor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.nle-cut-trans-span {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0.32;
+}
+
+.nle-cut-trans-span.is-type-dissolve {
+  background: #f59e0b;
+}
+
+.nle-cut-trans-span.is-type-dip-black {
+  background: #fbbf24;
+}
+
+.nle-cut-trans-span.is-type-dip-white {
+  background: #f8fafc;
+}
+
+.nle-cut-trans-span.is-type-slide {
+  background: #06b6d4;
+}
+
+.nle-cut-trans-span.is-type-zoom {
+  background: #ec4899;
+}
+
+.nle-cut-trans-btn {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 19px;
+  min-width: 19px;
+  padding: 0 4px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(22, 26, 28, 0.9);
+  color: #a9b8af;
+  font-family: var(--font-sans);
+  font-size: 0.58rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.nle-cut-trans-btn:hover:not(:disabled),
+.nle-cut-trans-btn.is-open {
+  transform: scale(1.08);
+  border-color: #60a5fa;
+  background: #1f2d40;
+  color: #ffffff;
+}
+
+.nle-cut-trans-btn.is-active {
+  padding: 0 6px;
+}
+
+.nle-cut-trans-btn.is-active.is-type-dissolve {
+  background: #d97706;
+  border-color: #fcd34d;
+  color: #ffffff;
+}
+
+.nle-cut-trans-btn.is-active.is-type-dip-black {
+  background: #18181b;
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+
+.nle-cut-trans-btn.is-active.is-type-dip-white {
+  background: #f1f5f9;
+  border-color: #ffffff;
+  color: #0f172a;
+}
+
+.nle-cut-trans-btn.is-active.is-type-slide {
+  background: #0891b2;
+  border-color: #67e8f9;
+  color: #ffffff;
+}
+
+.nle-cut-trans-btn.is-active.is-type-zoom {
+  background: #db2777;
+  border-color: #f9a8d4;
+  color: #ffffff;
+}
+
+.nle-cut-trans-label {
+  line-height: 1;
+}
+
+/* Floating Cut-Point Transition Picker Popover (anchored cleanly above dock) */
+.nle-transition-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(540px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(24, 28, 27, 0.98);
+  border: 1px solid rgba(110, 175, 255, 0.42);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  z-index: 60;
+}
+
+.nle-trans-pop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nle-trans-pop-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #f3f7f4;
+}
+
+.nle-trans-options-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.nle-trans-opt-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(16, 20, 19, 0.9);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.nle-trans-opt-btn:hover {
+  border-color: rgba(110, 175, 255, 0.55);
+  background: rgba(40, 52, 66, 0.65);
+  color: #ffffff;
+}
+
+.nle-trans-opt-btn.is-active {
+  border-color: #60a5fa;
+  background: rgba(43, 102, 200, 0.36);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(147, 197, 253, 0.35);
+}
+
+.nle-trans-opt-btn.is-active.is-type-dissolve {
+  border-color: #fbbf24;
+  background: rgba(217, 119, 6, 0.32);
+}
+
+.nle-trans-opt-btn.is-active.is-type-dip-black {
+  border-color: #f59e0b;
+  background: rgba(39, 39, 42, 0.9);
+}
+
+.nle-trans-opt-btn.is-active.is-type-dip-white {
+  border-color: #ffffff;
+  background: rgba(241, 245, 249, 0.24);
+}
+
+.nle-trans-opt-btn.is-active.is-type-slide {
+  border-color: #22d3ee;
+  background: rgba(8, 145, 178, 0.32);
+}
+
+.nle-trans-opt-btn.is-active.is-type-zoom {
+  border-color: #f472b6;
+  background: rgba(219, 39, 119, 0.32);
+}
+
+.nle-trans-opt-name {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: inherit;
+}
+
+.nle-trans-opt-desc {
+  font-size: 0.61rem;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+.nle-trans-opt-btn.is-active .nle-trans-opt-desc {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.nle-trans-dur-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.nle-trans-dur-row input[type='range'] {
+  flex: 1;
+  height: 4px;
+  accent-color: #60a5fa;
+}
+
+/* Compact Fade Sliders inside Inspector Strip */
+.nle-insp-fade-range {
+  max-width: 72px;
+  min-width: 44px !important;
+  accent-color: #fbbf24 !important;
+}
+
+@media (max-width: 640px) {
+  .nle-trans-options-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nle-trans-dur-row {
+    flex-wrap: wrap;
+  }
+}
+
 
 

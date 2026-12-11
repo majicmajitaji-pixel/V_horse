@@ -4,6 +4,13 @@ import type {
   TimelineClip,
   TrackMixerState,
 } from '../types';
+import {
+  applyAudioFadeEnvelope,
+  buildV1SpanLayouts,
+  computeVideoFadeFactor,
+  evaluateV1FrameAtTime,
+  type LayerVisualTransform,
+} from './timelineEffects';
 
 export interface ExportTimelineOptions {
   clips: TimelineClip[];
@@ -70,7 +77,6 @@ function drawMediaBox(
       drawH = targetW / sRatio;
     }
   } else {
-    // contain
     if (sRatio > tRatio) {
       drawW = targetW;
       drawH = targetW / sRatio;
@@ -83,10 +89,48 @@ function drawMediaBox(
   ctx.drawImage(source, (targetW - drawW) / 2, (targetH - drawH) / 2, drawW, drawH);
 }
 
+function drawTransformedVideo(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  targetW: number,
+  targetH: number,
+  transform: LayerVisualTransform,
+) {
+  if (video.readyState < 2 || transform.opacity <= 0.004) return;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, transform.opacity));
+  const tx = (transform.translateXPct / 100) * targetW;
+  ctx.translate(targetW / 2 + tx, targetH / 2);
+  if (Math.abs(transform.scale - 1) > 0.001) {
+    ctx.scale(transform.scale, transform.scale);
+  }
+  ctx.translate(-targetW / 2, -targetH / 2);
+  drawMediaBox(
+    ctx,
+    video,
+    video.videoWidth || targetW,
+    video.videoHeight || targetH,
+    targetW,
+    targetH,
+    'contain',
+  );
+  ctx.restore();
+}
+
+interface PreparedV1Clip {
+  clip: TimelineClip;
+  url: string;
+  video: HTMLVideoElement;
+  mediaSource: MediaElementAudioSourceNode | null;
+  gainNode: GainNode;
+  started: boolean;
+}
+
 interface PreparedOverlay {
   clip: OverlayClip;
   start: number;
   end: number;
+  span: number;
   trimStart: number;
   url: string;
   img?: HTMLImageElement;
@@ -113,35 +157,60 @@ function loadImageElement(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function loadVideoElement(url: string): Promise<HTMLVideoElement> {
+function loadVideoElement(url: string, muted: boolean, initialSeekSec = 0): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
     video.src = url;
-    video.muted = true;
+    video.muted = muted;
     video.playsInline = true;
     video.preload = 'auto';
     video.crossOrigin = 'anonymous';
-    const onMeta = () => {
-      cleanup();
-      resolve(video);
-    };
-    const onErr = () => {
-      cleanup();
-      reject(new Error('V2オーバーレイ動画の読み込みに失敗しました。'));
-    };
-    const cleanup = () => {
+
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
       video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('seeked', onSeeked);
       video.removeEventListener('error', onErr);
+      if (err) reject(err);
+      else resolve(video);
     };
-    video.addEventListener('loadedmetadata', onMeta);
-    video.addEventListener('error', onErr);
+
+    const onSeeked = () => finish();
+    const onErr = () => finish(new Error('動画素材の読み込みに失敗しました。'));
+    const onMeta = () => {
+      const target =
+        Number.isFinite(video.duration) && video.duration > 0
+          ? Math.max(0, Math.min(initialSeekSec, Math.max(0, video.duration - 0.05)))
+          : Math.max(0, initialSeekSec);
+      if (Math.abs(video.currentTime - target) < 0.02 && video.readyState >= 2) {
+        finish();
+        return;
+      }
+      video.addEventListener('seeked', onSeeked, { once: true });
+      try {
+        video.currentTime = target;
+      } catch {
+        finish();
+      }
+    };
+
+    video.addEventListener('loadedmetadata', onMeta, { once: true });
+    video.addEventListener('error', onErr, { once: true });
     video.load();
+
+    // Safety timeout in case seeked never fires on short clips
+    window.setTimeout(() => {
+      if (!settled) finish();
+    }, 3500);
   });
 }
 
 /**
- * Render and merge all 4 Premiere-style tracks (V2 overlays + V1 main video +
- * A1 voice/AivisSpeech clips + A2 BGM/SFX clips) into a single 9:16 video Blob.
+ * Render and merge all 4 Premiere-style tracks (V2 overlays + V1 main video with
+ * cut transitions & video fades + A1 voice clips with audio fades + A2 BGM/SFX clips
+ * with audio fades) into a single 9:16 video Blob.
  */
 export async function exportMergedTimelineVideo({
   clips,
@@ -158,19 +227,8 @@ export async function exportMergedTimelineVideo({
     );
   }
 
-  // Compute V1 sequential timeline spans
-  let v1Cursor = 0;
-  const v1Spans = clips.map((clip) => {
-    const start = Math.max(0, Math.min(clip.trimStart, Math.max(0, clip.duration - 0.1)));
-    const end = Math.max(start + 0.1, Math.min(clip.trimEnd, clip.duration));
-    const span = end - start;
-    const timelineStart = v1Cursor;
-    const timelineEnd = v1Cursor + span;
-    v1Cursor = timelineEnd;
-    return { clip, start, end, span, timelineStart, timelineEnd };
-  });
-
-  const v1TotalDuration = v1Cursor;
+  const v1Spans = buildV1SpanLayouts(clips);
+  const v1TotalDuration = v1Spans.length > 0 ? v1Spans[v1Spans.length - 1].timelineEnd : 0;
   const v2MaxEnd = overlayClips.reduce(
     (max, c) => Math.max(max, c.startTime + Math.max(0.2, c.trimEnd - c.trimStart)),
     0,
@@ -212,7 +270,7 @@ export async function exportMergedTimelineVideo({
   }
   const mixDest = audioCtx.createMediaStreamDestination();
 
-  // Keep an ultra-quiet oscillator connected so MediaRecorder audio track stays continuous across cuts
+  // Keep an ultra-quiet oscillator connected so MediaRecorder audio track stays continuous
   const keepAliveOsc = audioCtx.createOscillator();
   const keepAliveGain = audioCtx.createGain();
   keepAliveGain.gain.value = 0.00001;
@@ -220,15 +278,48 @@ export async function exportMergedTimelineVideo({
   keepAliveGain.connect(mixDest);
   keepAliveOsc.start();
 
-  // V1 track gain node
-  const v1GainNode = audioCtx.createGain();
-  v1GainNode.gain.value = mixer.v1Muted ? 0 : Math.max(0, Math.min(1.5, mixer.v1Volume / 100));
-  v1GainNode.connect(mixDest);
+  // Master V1 track gain
+  const v1MasterGain = audioCtx.createGain();
+  v1MasterGain.gain.value = mixer.v1Muted ? 0 : Math.max(0, Math.min(1.5, mixer.v1Volume / 100));
+  v1MasterGain.connect(mixDest);
+
+  // Preload all V1 clips so cut transitions (dissolve/slide/zoom) can composite both sides smoothly
+  const preparedV1Map = new Map<string, PreparedV1Clip>();
+  if (v1Spans.length > 0) {
+    onProgress(2, `V1 映像クリップ (${v1Spans.length}件) を準備中...`);
+    for (const span of v1Spans) {
+      if (signal?.aborted) throw new Error('書き出しをキャンセルしました。');
+      const url = URL.createObjectURL(span.clip.blob);
+      try {
+        const video = await loadVideoElement(url, false, span.trimStart);
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.value = 0; // Unmuted only when this clip owns playback
+        gainNode.connect(v1MasterGain);
+        let mediaSource: MediaElementAudioSourceNode | null = null;
+        try {
+          mediaSource = audioCtx.createMediaElementSource(video);
+          mediaSource.connect(gainNode);
+        } catch {
+          // Video-only clip
+        }
+        preparedV1Map.set(span.clip.id, {
+          clip: span.clip,
+          url,
+          video,
+          mediaSource,
+          gainNode,
+          started: false,
+        });
+      } catch {
+        URL.revokeObjectURL(url);
+      }
+    }
+  }
 
   // Prepare V2 overlays
   const preparedOverlays: PreparedOverlay[] = [];
   if (mixer.v2Visible && overlayClips.length > 0) {
-    onProgress(2, 'V2 オーバーレイ素材を読み込み中...');
+    onProgress(5, 'V2 オーバーレイ素材を読み込み中...');
     for (const oc of overlayClips) {
       if (signal?.aborted) throw new Error('書き出しをキャンセルしました。');
       const span = Math.max(0.2, oc.trimEnd - oc.trimStart);
@@ -240,16 +331,18 @@ export async function exportMergedTimelineVideo({
             clip: oc,
             start: oc.startTime,
             end: oc.startTime + span,
+            span,
             trimStart: oc.trimStart,
             url,
             img,
           });
         } else {
-          const video = await loadVideoElement(url);
+          const video = await loadVideoElement(url, true, oc.trimStart);
           preparedOverlays.push({
             clip: oc,
             start: oc.startTime,
             end: oc.startTime + span,
+            span,
             trimStart: oc.trimStart,
             url,
             video,
@@ -277,7 +370,7 @@ export async function exportMergedTimelineVideo({
   }
 
   if (audioCandidates.length > 0) {
-    onProgress(5, `A1 / A2 音声トラック (${audioCandidates.length}件) をデコード中...`);
+    onProgress(8, `A1 / A2 音声トラック (${audioCandidates.length}件) をデコード中...`);
     for (const item of audioCandidates) {
       if (signal?.aborted) throw new Error('書き出しをキャンセルしました。');
       try {
@@ -298,37 +391,139 @@ export async function exportMergedTimelineVideo({
           });
         }
       } catch {
-        // Skip undecodable audio clip gracefully
+        // Skip undecodable clip
       }
     }
   }
 
   const activeAudioNodes: AudioBufferSourceNode[] = [];
 
-  const drawCompositeFrame = (
-    timelineTimeSec: number,
-    activeV1Video: HTMLVideoElement | null,
-  ) => {
-    ctx.fillStyle = '#0e1411';
-    ctx.fillRect(0, 0, W, H);
+  const syncPreparedV1Slot = (
+    clipId: string,
+    targetVideoTime: number,
+    shouldRoll: boolean,
+    audioGain: number,
+  ): HTMLVideoElement | null => {
+    const entry = preparedV1Map.get(clipId);
+    if (!entry) return null;
 
-    // 1. Draw V1 main video
-    if (mixer.v1Visible && activeV1Video && activeV1Video.readyState >= 2) {
-      drawMediaBox(
-        ctx,
-        activeV1Video,
-        activeV1Video.videoWidth || W,
-        activeV1Video.videoHeight || H,
-        W,
-        H,
-        'contain',
-      );
+    entry.gainNode.gain.setTargetAtTime(audioGain, audioCtx.currentTime, 0.015);
+    const v = entry.video;
+    const maxDur =
+      Number.isFinite(v.duration) && v.duration > 0
+        ? Math.max(0, v.duration - 0.03)
+        : targetVideoTime;
+    const clampedTarget = Math.max(0, Math.min(targetVideoTime, maxDur));
+
+    if (shouldRoll) {
+      if (!entry.started) {
+        entry.started = true;
+        if (Math.abs(v.currentTime - clampedTarget) > 0.08) {
+          try {
+            v.currentTime = clampedTarget;
+          } catch {
+            // ignore
+          }
+        }
+        void v.play().catch(() => {
+          v.muted = true;
+          void v.play().catch(() => {});
+        });
+      } else if (Math.abs(v.currentTime - clampedTarget) > 0.3 && !v.seeking) {
+        try {
+          v.currentTime = clampedTarget;
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      if (!v.paused) v.pause();
+      if (Math.abs(v.currentTime - clampedTarget) > 0.05 && !v.seeking) {
+        try {
+          v.currentTime = clampedTarget;
+        } catch {
+          // ignore
+        }
+      }
     }
 
-    // 2. Draw active V2 overlays on top
+    return v;
+  };
+
+  const drawCompositeFrame = (timelineTimeSec: number) => {
+    // Pure black base so per-clip fade-in/out smoothly fades from/to black
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, H);
+
+    // 1. Evaluate & draw V1 (primary + optional transition partner + dip veil)
+    const evalV1 = evaluateV1FrameAtTime(v1Spans, timelineTimeSec);
+    const activeIds = new Set<string>();
+
+    if (mixer.v1Visible && evalV1.primary) {
+      const pSpan = evalV1.primary.span;
+      activeIds.add(pSpan.clip.id);
+      const shouldRollPrimary =
+        timelineTimeSec >= pSpan.timelineStart && timelineTimeSec <= pSpan.timelineEnd;
+      const secondaryOwnsAudio =
+        evalV1.secondary !== null && timelineTimeSec >= evalV1.secondary.span.timelineStart;
+      const vPrimary = syncPreparedV1Slot(
+        pSpan.clip.id,
+        evalV1.primary.videoTimeSec,
+        shouldRollPrimary,
+        shouldRollPrimary && !secondaryOwnsAudio ? 1 : 0,
+      );
+      if (vPrimary) {
+        drawTransformedVideo(ctx, vPrimary, W, H, evalV1.primary.transform);
+      }
+    }
+
+    if (mixer.v1Visible && evalV1.secondary) {
+      const sSpan = evalV1.secondary.span;
+      activeIds.add(sSpan.clip.id);
+      const shouldRollSecondary =
+        timelineTimeSec >= sSpan.timelineStart && timelineTimeSec <= sSpan.timelineEnd;
+      const vSecondary = syncPreparedV1Slot(
+        sSpan.clip.id,
+        evalV1.secondary.videoTimeSec,
+        shouldRollSecondary,
+        shouldRollSecondary ? 1 : 0,
+      );
+      if (vSecondary) {
+        drawTransformedVideo(ctx, vSecondary, W, H, evalV1.secondary.transform);
+      }
+    }
+
+    // Pause and silence any inactive V1 clips
+    preparedV1Map.forEach((entry, id) => {
+      if (!activeIds.has(id)) {
+        if (!entry.video.paused) entry.video.pause();
+        entry.gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.01);
+      }
+    });
+
+    // Dip-to-Black / Dip-to-White transition veil
+    if (evalV1.veilColor && evalV1.veilOpacity > 0.005) {
+      ctx.save();
+      ctx.fillStyle = evalV1.veilColor;
+      ctx.globalAlpha = Math.max(0, Math.min(1, evalV1.veilOpacity));
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
+    // 2. Draw active V2 overlays on top (respecting per-clip V2 fadeInSec / fadeOutSec)
     if (mixer.v2Visible) {
       for (const ov of preparedOverlays) {
         const isActive = timelineTimeSec >= ov.start && timelineTimeSec <= ov.end;
+        const fadeFactor = isActive
+          ? computeVideoFadeFactor(
+              timelineTimeSec - ov.start,
+              ov.span,
+              ov.clip.fadeInSec,
+              ov.clip.fadeOutSec,
+            )
+          : 0;
+        const effectiveAlpha = Math.max(0, Math.min(1, ov.clip.opacity * fadeFactor));
+
         if (ov.video) {
           if (isActive) {
             const targetV2Time = ov.trimStart + (timelineTimeSec - ov.start);
@@ -350,9 +545,9 @@ export async function exportMergedTimelineVideo({
                 // ignore
               }
             }
-            if (ov.video.readyState >= 2) {
+            if (ov.video.readyState >= 2 && effectiveAlpha > 0.004) {
               ctx.save();
-              ctx.globalAlpha = Math.max(0.05, Math.min(1, ov.clip.opacity));
+              ctx.globalAlpha = effectiveAlpha;
               drawMediaBox(
                 ctx,
                 ov.video,
@@ -367,9 +562,9 @@ export async function exportMergedTimelineVideo({
           } else if (ov.videoStarted && !ov.video.paused) {
             ov.video.pause();
           }
-        } else if (ov.img && isActive) {
+        } else if (ov.img && isActive && effectiveAlpha > 0.004) {
           ctx.save();
-          ctx.globalAlpha = Math.max(0.05, Math.min(1, ov.clip.opacity));
+          ctx.globalAlpha = effectiveAlpha;
           drawMediaBox(
             ctx,
             ov.img,
@@ -421,6 +616,20 @@ export async function exportMergedTimelineVideo({
         // ignore
       }
     });
+    preparedV1Map.forEach((entry) => {
+      entry.video.pause();
+      try {
+        entry.mediaSource?.disconnect();
+        entry.gainNode.disconnect();
+      } catch {
+        // ignore
+      }
+      entry.video.removeAttribute('src');
+      entry.video.load();
+      URL.revokeObjectURL(entry.url);
+    });
+    preparedV1Map.clear();
+
     preparedOverlays.forEach((ov) => {
       if (ov.video) {
         ov.video.pause();
@@ -442,11 +651,10 @@ export async function exportMergedTimelineVideo({
   };
 
   try {
-    // Draw initial frame before starting MediaRecorder
-    drawCompositeFrame(0, null);
+    drawCompositeFrame(0);
     recorder.start(200);
 
-    // Schedule all A1 & A2 audio clips sample-accurately against t0
+    // Schedule all A1 & A2 audio clips sample-accurately with per-clip fade-in & fade-out envelopes
     const t0 = audioCtx.currentTime;
     for (const pa of preparedAudios) {
       const src = audioCtx.createBufferSource();
@@ -456,13 +664,15 @@ export async function exportMergedTimelineVideo({
       const clipEndOnTimeline = Math.min(totalDuration, pa.start + pa.span);
       const effectiveSpan = Math.max(0.05, clipEndOnTimeline - pa.start);
 
-      g.gain.setValueAtTime(pa.gain, startAt);
-      // Gentle fade-out for A2 BGM at end of sequence
-      if (pa.clip.track === 'a2' && effectiveSpan > 0.6 && clipEndOnTimeline >= totalDuration - 0.5) {
-        const fadeStart = t0 + Math.max(pa.start, clipEndOnTimeline - 0.4);
-        g.gain.setValueAtTime(pa.gain, fadeStart);
-        g.gain.linearRampToValueAtTime(0.0001, t0 + clipEndOnTimeline);
-      }
+      const userFadeIn = pa.clip.fadeInSec ?? 0;
+      const userFadeOut =
+        pa.clip.fadeOutSec !== undefined && pa.clip.fadeOutSec > 0
+          ? pa.clip.fadeOutSec
+          : pa.clip.track === 'a2' && effectiveSpan > 0.6 && clipEndOnTimeline >= totalDuration - 0.5
+            ? 0.35
+            : 0;
+
+      applyAudioFadeEnvelope(g.gain, pa.gain, startAt, 0, effectiveSpan, userFadeIn, userFadeOut);
 
       src.connect(g);
       g.connect(mixDest);
@@ -470,168 +680,39 @@ export async function exportMergedTimelineVideo({
       activeAudioNodes.push(src);
     }
 
-    let elapsedBeforeClip = 0;
+    // Unified real-time master clock rendering loop (0 -> totalDuration)
+    await new Promise<void>((resolveLoop, rejectLoop) => {
+      const startWall = performance.now();
+      let rafId: number | null = null;
 
-    // 1. Render V1 clips sequentially (compositing V2 on top at every frame)
-    for (let i = 0; i < v1Spans.length; i += 1) {
-      if (signal?.aborted) {
-        throw new Error('書き出しをキャンセルしました。');
-      }
+      const onAbort = () => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rejectLoop(new Error('書き出しをキャンセルしました。'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
 
-      const { clip, start, end, span } = v1Spans[i];
-      onProgress(
-        Math.min(97, Math.round((elapsedBeforeClip / Math.max(0.1, totalDuration)) * 90) + 7),
-        `4トラック合成中 (V1 ${i + 1}/${v1Spans.length}): ${clip.title}`,
-      );
+      const tick = () => {
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
+        const elapsed = (performance.now() - startWall) / 1000;
+        const timelineSec = Math.min(totalDuration, elapsed);
+        drawCompositeFrame(timelineSec);
 
-      await new Promise<void>((resolveClip, rejectClip) => {
-        const video = document.createElement('video');
-        const url = URL.createObjectURL(clip.blob);
-        video.src = url;
-        video.playsInline = true;
-        video.preload = 'auto';
-        video.crossOrigin = 'anonymous';
-        video.muted = false;
+        const pct = Math.min(98, Math.round((timelineSec / Math.max(0.1, totalDuration)) * 88) + 10);
+        onProgress(pct, `4トラック合成・エフェクト書き出し中 (${timelineSec.toFixed(1)}s / ${totalDuration.toFixed(1)}s)`);
 
-        let rafId: number | null = null;
-        let finished = false;
-        let mediaSource: MediaElementAudioSourceNode | null = null;
-
-        const finishClip = (err?: Error) => {
-          if (finished) return;
-          finished = true;
-          if (rafId !== null) cancelAnimationFrame(rafId);
-          video.pause();
-          try {
-            mediaSource?.disconnect();
-          } catch {
-            // ignore
-          }
-          video.removeAttribute('src');
-          video.load();
-          URL.revokeObjectURL(url);
-          if (err) rejectClip(err);
-          else resolveClip();
-        };
-
-        const onAbort = () => finishClip(new Error('書き出しをキャンセルしました。'));
-        signal?.addEventListener('abort', onAbort, { once: true });
-
-        video.onerror = () => {
+        if (elapsed >= totalDuration) {
           signal?.removeEventListener('abort', onAbort);
-          finishClip(new Error(`クリップ「${clip.title}」の読み込みに失敗しました。`));
-        };
+          resolveLoop();
+          return;
+        }
+        rafId = requestAnimationFrame(tick);
+      };
 
-        video.onloadedmetadata = () => {
-          try {
-            mediaSource = audioCtx.createMediaElementSource(video);
-            mediaSource.connect(v1GainNode);
-          } catch {
-            // Clip might have no audio track
-          }
-
-          const clampedStart =
-            Number.isFinite(video.duration) && video.duration > 0
-              ? Math.min(start, Math.max(0, video.duration - 0.08))
-              : start;
-          video.currentTime = clampedStart;
-        };
-
-        video.onseeked = () => {
-          if (finished) return;
-
-          const startWall = performance.now();
-          const renderLoop = () => {
-            if (finished) return;
-            if (signal?.aborted) {
-              finishClip(new Error('書き出しをキャンセルしました。'));
-              return;
-            }
-
-            const clipElapsed = Math.max(0, video.currentTime - start);
-            const wallElapsed = (performance.now() - startWall) / 1000;
-            const currentPos = Math.min(span, Math.max(clipElapsed, wallElapsed));
-            const timelineTimeSec = elapsedBeforeClip + currentPos;
-
-            drawCompositeFrame(timelineTimeSec, video);
-
-            const pct = Math.min(
-              98,
-              Math.round((timelineTimeSec / Math.max(0.1, totalDuration)) * 90) + 7,
-            );
-            onProgress(pct, `4トラック合成中 (V1 ${i + 1}/${v1Spans.length}): ${clip.title}`);
-
-            if (video.ended || video.currentTime >= end - 0.02 || wallElapsed >= span + 0.15) {
-              signal?.removeEventListener('abort', onAbort);
-              finishClip();
-              return;
-            }
-
-            rafId = requestAnimationFrame(renderLoop);
-          };
-
-          void video
-            .play()
-            .then(() => {
-              rafId = requestAnimationFrame(renderLoop);
-            })
-            .catch(() => {
-              video.muted = true;
-              void video
-                .play()
-                .then(() => {
-                  rafId = requestAnimationFrame(renderLoop);
-                })
-                .catch(() => {
-                  signal?.removeEventListener('abort', onAbort);
-                  finishClip(new Error(`クリップ「${clip.title}」の再生に失敗しました。`));
-                });
-            });
-        };
-      });
-
-      elapsedBeforeClip += span;
-    }
-
-    // 2. Render any remaining tail beyond V1 (when V2 / A1 / A2 extends past V1, or V1 is empty)
-    if (totalDuration - elapsedBeforeClip > 0.05) {
-      const tailSpan = totalDuration - elapsedBeforeClip;
-      await new Promise<void>((resolveTail, rejectTail) => {
-        const tailStartWall = performance.now();
-        let rafId: number | null = null;
-
-        const onAbort = () => {
-          if (rafId !== null) cancelAnimationFrame(rafId);
-          rejectTail(new Error('書き出しをキャンセルしました。'));
-        };
-        signal?.addEventListener('abort', onAbort, { once: true });
-
-        const tickTail = () => {
-          if (signal?.aborted) {
-            onAbort();
-            return;
-          }
-          const dt = (performance.now() - tailStartWall) / 1000;
-          const timelineTimeSec = Math.min(totalDuration, elapsedBeforeClip + dt);
-          drawCompositeFrame(timelineTimeSec, null);
-
-          const pct = Math.min(
-            98,
-            Math.round((timelineTimeSec / Math.max(0.1, totalDuration)) * 90) + 7,
-          );
-          onProgress(pct, '4トラック合成中 (V2 / A1 / A2 レンダリング)...');
-
-          if (dt >= tailSpan) {
-            signal?.removeEventListener('abort', onAbort);
-            resolveTail();
-            return;
-          }
-          rafId = requestAnimationFrame(tickTail);
-        };
-
-        rafId = requestAnimationFrame(tickTail);
-      });
-    }
+      rafId = requestAnimationFrame(tick);
+    });
 
     onProgress(99, '動画ファイルを仕上げています...');
     if (recorder.state !== 'inactive') {
