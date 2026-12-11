@@ -51,9 +51,11 @@ interface TimelineEditorProps {
   overlayClips: OverlayClip[];
   a1Clips: AudioTrackClip[];
   a2Clips: AudioTrackClip[];
-  // Shared playhead & selection & mixer
+  // Shared playhead, playback, selection & mixer
   playheadSec: number;
   onPlayheadChange: (sec: number) => void;
+  isPlaying: boolean;
+  onIsPlayingChange: (playing: boolean) => void;
   selectedItem: SelectedTimelineItem | null;
   onSelectItem: (item: SelectedTimelineItem | null) => void;
   mixer: TrackMixerState;
@@ -157,6 +159,8 @@ export function TimelineEditor({
   a2Clips,
   playheadSec,
   onPlayheadChange,
+  isPlaying,
+  onIsPlayingChange,
   selectedItem,
   onSelectItem,
   mixer,
@@ -211,7 +215,6 @@ export function TimelineEditor({
   const auditionSingleRef = useRef<HTMLAudioElement | null>(null);
 
   const [pxPerSec, setPxPerSec] = useState<number>(84);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
@@ -288,11 +291,11 @@ export function TimelineEditor({
   useEffect(() => {
     if (totalDuration <= 0) {
       if (playheadRef.current !== 0) onPlayheadChange(0);
-      setIsPlaying(false);
+      onIsPlayingChange(false);
     } else if (playheadRef.current > totalDuration) {
       onPlayheadChange(totalDuration);
     }
-  }, [totalDuration, onPlayheadChange]);
+  }, [totalDuration, onPlayheadChange, onIsPlayingChange]);
 
   useEffect(() => {
     if (!confirmClear) return;
@@ -486,7 +489,7 @@ export function TimelineEditor({
     audio.onended = () => URL.revokeObjectURL(url);
   }, []);
 
-  // Playhead real-time playback RAF loop
+  // Playhead real-time playback RAF loop (drives Program Monitor + A1/A2 Web Audio sync)
   useEffect(() => {
     if (!isPlaying || totalDuration <= 0) {
       stopAuditionAudio();
@@ -503,7 +506,7 @@ export function TimelineEditor({
       const next = playheadRef.current + dt;
       if (next >= totalDuration) {
         onPlayheadChange(totalDuration);
-        setIsPlaying(false);
+        onIsPlayingChange(false);
         return;
       }
       onPlayheadChange(next);
@@ -515,18 +518,26 @@ export function TimelineEditor({
       cancelAnimationFrame(rafId);
       stopAuditionAudio();
     };
-  }, [isPlaying, totalDuration, onPlayheadChange, startAuditionAudioFrom, stopAuditionAudio]);
+  }, [
+    isPlaying,
+    totalDuration,
+    onPlayheadChange,
+    onIsPlayingChange,
+    startAuditionAudioFrom,
+    stopAuditionAudio,
+  ]);
 
   const handleTogglePlay = useCallback(() => {
     if (totalDuration <= 0) return;
-    setIsPlaying((prev) => {
-      if (prev) return false;
-      if (playheadRef.current >= totalDuration - 0.05) {
-        onPlayheadChange(0);
-      }
-      return true;
-    });
-  }, [totalDuration, onPlayheadChange]);
+    if (isPlaying) {
+      onIsPlayingChange(false);
+      return;
+    }
+    if (playheadRef.current >= totalDuration - 0.05) {
+      onPlayheadChange(0);
+    }
+    onIsPlayingChange(true);
+  }, [totalDuration, isPlaying, onPlayheadChange, onIsPlayingChange]);
 
   const handleSplitAtPlayhead = useCallback(() => {
     if (!splittableTarget || isExporting) return;
@@ -583,7 +594,7 @@ export function TimelineEditor({
     handleDeleteSelected,
   ]);
 
-  // Ruler scrubbing
+  // Ruler & playhead scrubbing (0.02s precision for smooth Program Monitor frame tracking)
   const seekFromClientX = useCallback(
     (clientX: number) => {
       const contentEl = lanesContentRef.current;
@@ -591,7 +602,7 @@ export function TimelineEditor({
       const rect = contentEl.getBoundingClientRect();
       const relX = Math.max(0, clientX - rect.left);
       const maxHorizon = Math.max(totalDuration, 15);
-      const nextSec = Number(Math.min(maxHorizon, relX / pxPerSec).toFixed(1));
+      const nextSec = Number(Math.min(maxHorizon, relX / pxPerSec).toFixed(2));
       onPlayheadChange(nextSec);
     },
     [pxPerSec, totalDuration, onPlayheadChange],
@@ -599,7 +610,8 @@ export function TimelineEditor({
 
   const handleRulerPointerDown = (ev: ReactPointerEvent<HTMLDivElement>) => {
     ev.preventDefault();
-    setIsPlaying(false);
+    ev.stopPropagation();
+    onIsPlayingChange(false);
     setIsScrubbing(true);
     ev.currentTarget.setPointerCapture(ev.pointerId);
     seekFromClientX(ev.clientX);
@@ -799,7 +811,7 @@ export function TimelineEditor({
       return;
     }
     setConfirmClear(false);
-    setIsPlaying(false);
+    onIsPlayingChange(false);
     onPlayheadChange(0);
     onClearAllClips();
   };
@@ -1669,10 +1681,16 @@ export function TimelineEditor({
                   id="nle-playhead"
                   className="nle-playhead"
                   style={{ left: `${playheadLeftPx}px` }}
-                  aria-hidden="true"
                 >
-                  <div className="nle-playhead-head" />
-                  <div className="nle-playhead-line" />
+                  <div
+                    className="nle-playhead-head"
+                    onPointerDown={handleRulerPointerDown}
+                    onPointerMove={handleRulerPointerMove}
+                    onPointerUp={handleRulerPointerUp}
+                    onPointerCancel={handleRulerPointerUp}
+                    title="左右にドラッグして再生ヘッドをスクラブ（右モニターに即座に反映）"
+                  />
+                  <div className="nle-playhead-line" aria-hidden="true" />
                 </div>
               </div>
             </div>

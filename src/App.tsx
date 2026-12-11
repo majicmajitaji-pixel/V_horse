@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Award, Film, Video } from 'lucide-react';
-import { AvatarStage, type FlipAnimDir } from './components/AvatarStage';
+import { AvatarStage, type ActiveMonitorTab, type FlipAnimDir } from './components/AvatarStage';
 import { ControlPanel } from './components/ControlPanel';
 import { TimelineEditor } from './components/TimelineEditor';
 import { TimelinePreviewModal } from './components/TimelinePreviewModal';
@@ -261,6 +261,28 @@ export default function App() {
   const [playheadSec, setPlayheadSec] = useState<number>(0);
   const playheadSecRef = useRef<number>(playheadSec);
   playheadSecRef.current = playheadSec;
+  const [isTimelinePlaying, setIsTimelinePlaying] = useState<boolean>(false);
+  const [activeMonitor, setActiveMonitor] = useState<ActiveMonitorTab>('source');
+
+  const timelineTotalDuration = useMemo(() => {
+    const v1End = clips.reduce(
+      (sum, c) => sum + Math.max(0.2, Number((c.trimEnd - c.trimStart).toFixed(2))),
+      0,
+    );
+    const v2End = overlayClips.reduce(
+      (max, c) => Math.max(max, c.startTime + Math.max(0.2, c.trimEnd - c.trimStart)),
+      0,
+    );
+    const a1End = a1Clips.reduce(
+      (max, c) => Math.max(max, c.startTime + Math.max(0.2, c.trimEnd - c.trimStart)),
+      0,
+    );
+    const a2End = a2Clips.reduce(
+      (max, c) => Math.max(max, c.startTime + Math.max(0.2, c.trimEnd - c.trimStart)),
+      0,
+    );
+    return Number(Math.max(v1End, v2End, a1End, a2End).toFixed(2));
+  }, [clips, overlayClips, a1Clips, a2Clips]);
 
   const [selectedItem, setSelectedItem] = useState<SelectedTimelineItem | null>(null);
   const [aivisInsertMode, setAivisInsertMode] = useState<AivisTimelineInsertMode>('playhead');
@@ -1333,6 +1355,38 @@ export default function App() {
 
   const isFullscreen = fullscreenMode !== 'none';
 
+  // Stop timeline playback automatically when entering fullscreen recording/OBS mode
+  useEffect(() => {
+    if (isFullscreen) {
+      setIsTimelinePlaying(false);
+    }
+  }, [isFullscreen]);
+
+  const handleToggleTimelinePlay = useCallback(() => {
+    if (timelineTotalDuration <= 0) return;
+    setIsTimelinePlaying((prev) => {
+      if (prev) return false;
+      if (playheadSecRef.current >= timelineTotalDuration - 0.05) {
+        setPlayheadSec(0);
+      }
+      return true;
+    });
+  }, [timelineTotalDuration]);
+
+  const handleRestartTimelinePlay = useCallback(() => {
+    if (timelineTotalDuration <= 0) return;
+    setPlayheadSec(0);
+    setActiveMonitor('program');
+    setMobileTab('studio');
+    setIsTimelinePlaying(true);
+  }, [timelineTotalDuration]);
+
+  const handleStartSourceRecording = useCallback(() => {
+    setIsTimelinePlaying(false);
+    setActiveMonitor('source');
+    startVideoRecording();
+  }, [startVideoRecording]);
+
   const previewClips = useMemo(() => {
     if (!previewState) return [];
     if (previewState.mode === 'all') return clips;
@@ -1447,6 +1501,19 @@ export default function App() {
           fullscreenMode={fullscreenMode}
           onEnterFullscreen={enterFullscreen}
           onExitFullscreen={exitFullscreen}
+          activeMonitor={activeMonitor}
+          onActiveMonitorChange={setActiveMonitor}
+          isRecordingVideo={isRecordingVideo}
+          timelineClips={clips}
+          overlayClips={overlayClips}
+          a1Clips={a1Clips}
+          a2Clips={a2Clips}
+          trackMixer={trackMixer}
+          playheadSec={playheadSec}
+          timelineTotalDuration={timelineTotalDuration}
+          isTimelinePlaying={isTimelinePlaying}
+          onToggleTimelinePlay={handleToggleTimelinePlay}
+          onRestartTimelinePlay={handleRestartTimelinePlay}
         />
 
         {!isFullscreen && (
@@ -1520,7 +1587,7 @@ export default function App() {
             recorderError={recorderError}
             lastRecordedUrl={lastRecordedUrl}
             lastRecordedExt={lastRecordedExt}
-            onStartVideoRecording={startVideoRecording}
+            onStartVideoRecording={handleStartSourceRecording}
             onStopVideoRecording={stopVideoRecording}
             clipCount={totalTimelineItemCount}
             onOpenTimeline={handleOpenTimeline}
@@ -1543,6 +1610,8 @@ export default function App() {
           a2Clips={a2Clips}
           playheadSec={playheadSec}
           onPlayheadChange={setPlayheadSec}
+          isPlaying={isTimelinePlaying}
+          onIsPlayingChange={setIsTimelinePlaying}
           selectedItem={selectedItem}
           onSelectItem={setSelectedItem}
           mixer={trackMixer}
@@ -1553,7 +1622,10 @@ export default function App() {
           onMoveClip={handleMoveClip}
           onDuplicateClip={handleDuplicateClip}
           onDeleteClip={handleDeleteClip}
-          onPreviewSingle={(clipId) => setPreviewState({ mode: 'single', clipId })}
+          onPreviewSingle={(clipId) => {
+            setIsTimelinePlaying(false);
+            setPreviewState({ mode: 'single', clipId });
+          }}
           onAddOverlayFile={(file, atSec) => void handleAddOverlayFile(file, atSec)}
           onUpdateOverlayClip={handleUpdateOverlayClip}
           onDuplicateOverlayClip={handleDuplicateOverlayClip}
@@ -1564,13 +1636,11 @@ export default function App() {
           onDuplicateAudioClip={handleDuplicateAudioClip}
           onDeleteAudioClip={handleDeleteAudioClip}
           onClearAllClips={handleClearAllClips}
-          onPreviewAll={() => {
-            if (totalTimelineItemCount > 0) setPreviewState({ mode: 'all' });
-          }}
+          onPreviewAll={handleRestartTimelinePlay}
           isVideoRecordSupported={isVideoRecordSupported}
           isRecordingVideo={isRecordingVideo}
           recordedElapsedSec={recordedElapsedSec}
-          onStartClipRecording={startVideoRecording}
+          onStartClipRecording={handleStartSourceRecording}
           onStopClipRecording={stopVideoRecording}
           isExporting={isExporting}
           exportProgress={exportProgress}

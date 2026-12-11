@@ -5831,5 +5831,560 @@ input[type='range']::-webkit-slider-thumb {
   }
 }
 
+/* =========================================================
+   Playhead Direct Scrub Enhancement
+   ========================================================= */
+.nle-playhead {
+  z-index: 16;
+}
+
+.nle-playhead-head {
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: none;
+  width: 14px;
+  height: 15px;
+}
+
+.nle-playhead-head:hover {
+  background: #6cc0ff;
+}
+
+/* =========================================================
+   Premiere Pro Dual-Monitor Workspace (SOURCE + PROGRAM)
+   ========================================================= */
+.stage-viewport.is-dual-host {
+  container-type: normal;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.stage-monitors-grid {
+  position: relative;
+  flex: 1 1 0%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Desktop 9:16 Dual Monitor Side-by-Side (Equal Height & Ratio) */
+.stage-monitors-grid.is-dual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+}
+
+/* Single Monitor Mode (16:9 landscape or fullscreen) */
+.stage-monitors-grid.is-single,
+.stage-monitors-grid.is-fullscreen-single {
+  display: flex;
+  flex-direction: column;
+}
+
+.monitor-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  border-radius: 12px;
+  background: rgba(12, 18, 15, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 6px 8px 8px;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.monitor-pane.is-fullscreen-pane {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  gap: 0;
+}
+
+/* Keep single-monitor inactive pane mounted (preserving WebGL2 Live2D dimensions) */
+.stage-monitors-grid.is-single .monitor-pane.is-monitor-hidden {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.monitor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.monitor-header-left,
+.monitor-header-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.monitor-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+.monitor-badge.badge-source {
+  background: rgba(46, 158, 91, 0.24);
+  border: 1px solid rgba(61, 196, 116, 0.55);
+  color: #82f0ae;
+}
+
+.monitor-badge.badge-program {
+  background: rgba(58, 146, 255, 0.22);
+  border: 1px solid rgba(90, 172, 255, 0.55);
+  color: #8cc8ff;
+}
+
+.monitor-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.monitor-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.monitor-live-pill.is-rec {
+  background: rgba(229, 91, 91, 0.24);
+  border: 1px solid rgba(229, 91, 91, 0.65);
+  color: #ff9f9f;
+}
+
+.monitor-live-pill.is-playing {
+  background: rgba(58, 146, 255, 0.24);
+  border: 1px solid rgba(90, 172, 255, 0.6);
+  color: #9dd0ff;
+}
+
+.monitor-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulseDot 1s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.monitor-asset-pill {
+  font-size: 0.64rem;
+  padding: 2px 7px;
+  max-width: 165px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.monitor-timecode {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(10, 14, 12, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.monitor-timecode .tc-cur {
+  color: #5eb8ff;
+}
+
+.monitor-timecode .tc-sep {
+  color: #63736a;
+}
+
+.monitor-timecode .tc-tot {
+  color: #a9b8af;
+}
+
+.monitor-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(25, 34, 29, 0.85);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.64rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
+
+.monitor-ctrl-btn:hover:not(:disabled) {
+  background: rgba(45, 58, 51, 0.95);
+  color: #ffffff;
+}
+
+.monitor-ctrl-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.monitor-ctrl-btn.is-active {
+  background: #2b66c8;
+  border-color: #5eb8ff;
+  color: #ffffff;
+}
+
+.monitor-ctrl-btn.is-safe-on {
+  background: rgba(230, 191, 90, 0.24);
+  border-color: rgba(230, 191, 90, 0.7);
+  color: #fde68a;
+}
+
+/* Inner Canvas Slot inside Each Monitor Pane (independent container-type: size) */
+.monitor-canvas-slot {
+  flex: 1 1 0%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  container-type: size;
+}
+
+.monitor-canvas-slot.is-fullscreen-slot {
+  height: 100dvh;
+  width: 100vw;
+}
+
+/* Program Monitor Output Canvas */
+.program-canvas {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(58, 146, 255, 0.08), transparent 62%),
+    #0b100e;
+  border-color: rgba(90, 172, 255, 0.22);
+}
+
+.program-canvas.has-content {
+  cursor: pointer;
+}
+
+.program-v1-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #0b100e;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.program-v2-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.program-empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px;
+  text-align: center;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    #0b100e;
+  background-size: 24px 24px;
+  z-index: 2;
+}
+
+.program-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(58, 146, 255, 0.12);
+  border: 1px solid rgba(90, 172, 255, 0.24);
+  color: #7cc0ff;
+}
+
+.program-empty-text {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.program-empty-sub {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+.program-track-pills {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  z-index: 9;
+  pointer-events: none;
+}
+
+/* YouTube Shorts / TikTok Safe-Frame Overlay */
+.program-safe-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.safe-zone-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 11%;
+  background: rgba(230, 191, 90, 0.12);
+  border-bottom: 1px dashed rgba(253, 230, 138, 0.72);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2px;
+}
+
+.safe-zone-right {
+  position: absolute;
+  top: 44%;
+  right: 0;
+  width: 17%;
+  bottom: 20%;
+  background: rgba(230, 191, 90, 0.12);
+  border-left: 1px dashed rgba(253, 230, 138, 0.72);
+  border-top: 1px dashed rgba(253, 230, 138, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.safe-zone-bottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 20%;
+  background: rgba(230, 191, 90, 0.12);
+  border-top: 1px dashed rgba(253, 230, 138, 0.72);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 3px;
+}
+
+.program-safe-frame.is-landscape .safe-zone-top,
+.program-safe-frame.is-landscape .safe-zone-bottom {
+  height: 8%;
+}
+
+.safe-zone-top span,
+.safe-zone-right span,
+.safe-zone-bottom span {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: rgba(254, 240, 138, 0.9);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.safe-center-frame {
+  position: absolute;
+  inset: 5%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.safe-crosshair-v {
+  position: absolute;
+  top: 46%;
+  bottom: 46%;
+  left: 50%;
+  width: 1px;
+  background: rgba(253, 230, 138, 0.5);
+}
+
+.safe-crosshair-h {
+  position: absolute;
+  left: 45%;
+  right: 45%;
+  top: 50%;
+  height: 1px;
+  background: rgba(253, 230, 138, 0.5);
+}
+
+/* Single-Monitor Switch Tabs (Hidden in Desktop 9:16 Dual Mode; Shown on 16:9 or < 1024px) */
+.monitor-switch-tabs {
+  display: none;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+.monitor-switch-tabs.is-force-visible {
+  display: inline-flex;
+}
+
+.monitor-tab-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: all 0.14s ease;
+}
+
+.monitor-tab-btn.is-source.is-active {
+  background: var(--turf);
+  color: #ffffff;
+}
+
+.monitor-tab-btn.is-program.is-active {
+  background: #2b66c8;
+  color: #ffffff;
+}
+
+/* Tighter monitor headers on 1024px–1260px desktops */
+@media (min-width: 1024px) and (max-width: 1260px) {
+  .monitor-title {
+    display: none;
+  }
+
+  .monitor-ctrl-label {
+    display: none;
+  }
+
+  .monitor-asset-pill {
+    max-width: 110px;
+  }
+}
+
+/* Tablet & Smartphone (< 1024px): Single Monitor with One-Tap Tab Switch */
+@media (max-width: 1023px) {
+  .monitor-switch-tabs {
+    display: inline-flex;
+  }
+
+  .stage-monitors-grid.is-dual {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .stage-monitors-grid.is-dual .monitor-pane.is-monitor-hidden {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .monitor-pane {
+    padding: 5px 6px 6px;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 640px) {
+  .stage-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .stage-toolbar-meta {
+    gap: 6px;
+  }
+
+  .stage-avatar-toggle-btn,
+  .btn-record-mode {
+    white-space: nowrap;
+  }
+
+  .monitor-title,
+  .monitor-asset-pill {
+    display: none;
+  }
+
+  .monitor-tab-btn {
+    padding: 4px 8px;
+    font-size: 0.68rem;
+  }
+}
+
 
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Monitor, Smartphone, Maximize2, X, User, EyeOff, Layers, Sparkles } from 'lucide-react';
 import { Live2DStageCanvas } from '../live2d/Live2DStageCanvas';
+import { ProgramMonitor } from './ProgramMonitor';
 import type { Live2DStudioSettings } from '../live2d/types';
 import {
   AVATAR_POSE_SPRITES,
@@ -10,6 +11,7 @@ import {
   OVERLAY_FRAMES,
   SPECIAL_POSE_KEYS,
   type AspectRatio,
+  type AudioTrackClip,
   type AvatarEngineMode,
   type AvatarPose,
   type AvatarSpriteKey,
@@ -20,14 +22,18 @@ import {
   type ExpressionMode,
   type FlipCard,
   type FullscreenMode,
+  type OverlayClip,
   type PredictionData,
   type StudioMode,
+  type TimelineClip,
   type TitleTelopSettings,
+  type TrackMixerState,
 } from '../types';
 import { computeAvatarSwayMotion } from '../utils/avatarSwayMotion';
 import { computeAutoFitCqw, splitMagicalTwoLines } from '../utils/magicalTextFit';
 
 export type FlipAnimDir = 'enter' | 'next' | 'prev';
+export type ActiveMonitorTab = 'source' | 'program';
 
 interface AvatarStageProps {
   studioMode: StudioMode;
@@ -64,6 +70,20 @@ interface AvatarStageProps {
   fullscreenMode: FullscreenMode;
   onEnterFullscreen: (mode: 'obs' | 'video') => void;
   onExitFullscreen: () => void;
+  // Dual-monitor (Source + Program) props
+  activeMonitor: ActiveMonitorTab;
+  onActiveMonitorChange: (tab: ActiveMonitorTab) => void;
+  isRecordingVideo: boolean;
+  timelineClips: TimelineClip[];
+  overlayClips: OverlayClip[];
+  a1Clips: AudioTrackClip[];
+  a2Clips: AudioTrackClip[];
+  trackMixer: TrackMixerState;
+  playheadSec: number;
+  timelineTotalDuration: number;
+  isTimelinePlaying: boolean;
+  onToggleTimelinePlay: () => void;
+  onRestartTimelinePlay: () => void;
 }
 
 export function AvatarStage({
@@ -101,6 +121,19 @@ export function AvatarStage({
   fullscreenMode,
   onEnterFullscreen,
   onExitFullscreen,
+  activeMonitor,
+  onActiveMonitorChange,
+  isRecordingVideo,
+  timelineClips,
+  overlayClips,
+  a1Clips,
+  a2Clips,
+  trackMixer,
+  playheadSec,
+  timelineTotalDuration,
+  isTimelinePlaying,
+  onToggleTimelinePlay,
+  onRestartTimelinePlay,
 }: AvatarStageProps) {
   const [failedVariants, setFailedVariants] = useState<Partial<Record<AvatarVariant, boolean>>>({});
   const motionLayerRef = useRef<HTMLDivElement | null>(null);
@@ -364,6 +397,34 @@ export function AvatarStage({
                 <span>Live2D (WebGL2)</span>
               </button>
             </div>
+
+            {/* Responsive Single-Monitor Tabs (visible on 16:9 mode or mobile < 1024px) */}
+            <div
+              className={`monitor-switch-tabs ${aspectRatio === '16:9' ? 'is-force-visible' : ''}`}
+              role="tablist"
+              aria-label="モニター切り替え"
+            >
+              <button
+                id="btn-monitor-tab-source"
+                type="button"
+                role="tab"
+                aria-selected={activeMonitor === 'source'}
+                className={`monitor-tab-btn is-source ${activeMonitor === 'source' ? 'is-active' : ''}`}
+                onClick={() => onActiveMonitorChange('source')}
+              >
+                <span>素材出し</span>
+              </button>
+              <button
+                id="btn-monitor-tab-program"
+                type="button"
+                role="tab"
+                aria-selected={activeMonitor === 'program'}
+                className={`monitor-tab-btn is-program ${activeMonitor === 'program' ? 'is-active' : ''}`}
+                onClick={() => onActiveMonitorChange('program')}
+              >
+                <span>タイムライン出力</span>
+              </button>
+            </div>
           </div>
 
           <div className="stage-toolbar-meta">
@@ -378,13 +439,6 @@ export function AvatarStage({
               {avatarVisible ? <User size={13} /> : <EyeOff size={13} />}
               <span>{avatarVisible ? 'キャラ表示中' : 'キャラ非表示'}</span>
             </button>
-            <span className="sprite-debug-pill" title="現在表示中のアセット">
-              {!avatarVisible
-                ? 'avatar: hidden'
-                : avatarEngine === 'live2d-webgl2'
-                  ? `webgl2: ${avatarPose} / ${live2dCameraPreset}`
-                  : debugAssetLabel}
-            </span>
             <button
               id="btn-recording-mode"
               type="button"
@@ -418,20 +472,62 @@ export function AvatarStage({
         </button>
       )}
 
-      <div className="stage-viewport">
+      <div className={`stage-viewport ${!isFullscreen ? 'is-dual-host' : ''}`}>
         <div
-          id="vtuber-stage-canvas"
-          className={`stage-canvas ratio-${aspectRatio === '9:16' ? '9-16' : '16-9'} ${stageBgClass}`}
-          data-studio-mode={studioMode}
-          data-engine={avatarEngine}
-          data-expression={expressionMode}
-          data-pose={avatarPose}
-          data-variant={avatarEngine === 'live2d-webgl2' ? live2dCameraPreset : effectiveVariant}
-          data-sprite={activeSprite}
-          data-bg-mode={backgroundMode}
-          data-recording={isFullscreen ? 'true' : 'false'}
-          data-fullscreen-mode={fullscreenMode}
+          className={`stage-monitors-grid ${
+            isFullscreen
+              ? 'is-fullscreen-single'
+              : aspectRatio === '9:16'
+                ? 'is-dual'
+                : 'is-single'
+          }`}
         >
+          {/* Left Monitor: SOURCE / 素材出し (Live Recording Stage) */}
+          <div
+            id="monitor-pane-source"
+            className={`monitor-pane monitor-source ${isFullscreen ? 'is-fullscreen-pane' : ''} ${
+              !isFullscreen && activeMonitor === 'program' ? 'is-monitor-hidden' : ''
+            }`}
+            aria-label="素材出し（収録ステージ）モニター"
+          >
+            {!isFullscreen && (
+              <div className="monitor-header is-source">
+                <div className="monitor-header-left">
+                  <span className="monitor-badge badge-source">SOURCE</span>
+                  <span className="monitor-title">素材出し</span>
+                  {isRecordingVideo && (
+                    <span className="monitor-live-pill is-rec" aria-label="録画中">
+                      <span className="monitor-live-dot" />
+                      REC
+                    </span>
+                  )}
+                </div>
+                <div className="monitor-header-right">
+                  <span className="sprite-debug-pill monitor-asset-pill" title="現在表示中のアセット">
+                    {!avatarVisible
+                      ? 'avatar: hidden'
+                      : avatarEngine === 'live2d-webgl2'
+                        ? `webgl2: ${avatarPose} / ${live2dCameraPreset}`
+                        : debugAssetLabel}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className={`monitor-canvas-slot ${isFullscreen ? 'is-fullscreen-slot' : ''}`}>
+              <div
+                id="vtuber-stage-canvas"
+                className={`stage-canvas ratio-${aspectRatio === '9:16' ? '9-16' : '16-9'} ${stageBgClass}`}
+                data-studio-mode={studioMode}
+                data-engine={avatarEngine}
+                data-expression={expressionMode}
+                data-pose={avatarPose}
+                data-variant={avatarEngine === 'live2d-webgl2' ? live2dCameraPreset : effectiveVariant}
+                data-sprite={activeSprite}
+                data-bg-mode={backgroundMode}
+                data-recording={isFullscreen ? 'true' : 'false'}
+                data-fullscreen-mode={fullscreenMode}
+              >
           {/* Full-bleed background layer covering 100% x 100% with zero edge gaps */}
           <div className={`stage-bg-layer ${stageBgClass}`} aria-hidden="true" />
 
@@ -726,6 +822,27 @@ export function AvatarStage({
                 </div>
               </div>
             </div>
+          )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Monitor: PROGRAM / タイムライン出力 (Real-time 4-Track Timeline Output) */}
+          {!isFullscreen && (
+            <ProgramMonitor
+              aspectRatio={aspectRatio}
+              clips={timelineClips}
+              overlayClips={overlayClips}
+              a1Clips={a1Clips}
+              a2Clips={a2Clips}
+              mixer={trackMixer}
+              playheadSec={playheadSec}
+              totalDuration={timelineTotalDuration}
+              isPlaying={isTimelinePlaying}
+              onTogglePlay={onToggleTimelinePlay}
+              onRestart={onRestartTimelinePlay}
+              isHiddenInSingleMode={activeMonitor === 'source'}
+            />
           )}
         </div>
       </div>
