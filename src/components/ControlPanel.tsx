@@ -29,6 +29,7 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { AivisTtsSection } from './AivisTtsSection';
+import { ScenePresetsSection } from './ScenePresetsSection';
 import { TitleTelopSection } from './TitleTelopSection';
 import type { UseAivisTtsResult } from '../hooks/useAivisTts';
 import type { Live2DControlMode, Live2DStudioSettings } from '../live2d/types';
@@ -47,6 +48,7 @@ import {
   type FlipCard,
   type FlipTheme,
   type PredictionData,
+  type ScenePreset,
   type StudioMode,
   type TitleTelopSettings,
 } from '../types';
@@ -54,6 +56,15 @@ import {
 interface ControlPanelProps {
   studioMode: StudioMode;
   onStudioModeChange: (mode: StudioMode) => void;
+  // Scene Presets (1-click scene recall & registration)
+  scenePresets: ScenePreset[];
+  activeScenePresetId: string | null;
+  onApplyScenePreset: (preset: ScenePreset) => void;
+  onRegisterCurrentAsPreset: (name: string) => void;
+  onOverwriteScenePreset: (id: string) => void;
+  onRenameScenePreset: (id: string, name: string) => void;
+  onDeleteScenePreset: (id: string) => void;
+  onRestoreDefaultScenePresets: () => void;
   avatarVisible: boolean;
   onToggleAvatarVisible: () => void;
   avatarEngine: AvatarEngineMode;
@@ -110,7 +121,9 @@ interface ControlPanelProps {
   onNextFlip: () => void;
   onAddFlip: () => void;
   onDeleteCurrentFlip: () => void;
-  onUpdateCurrentFlip: (patch: Partial<Pick<FlipCard, 'ribbon' | 'body' | 'theme'>>) => void;
+  onUpdateCurrentFlip: (
+    patch: Partial<Pick<FlipCard, 'ribbon' | 'body' | 'theme' | 'ribbonFontScale' | 'bodyFontScale'>>,
+  ) => void;
   // Magical Title Telops
   titleTelops: TitleTelopSettings;
   onUpdateChannelTitle: (patch: Partial<ChannelTitleSettings>) => void;
@@ -155,6 +168,14 @@ function formatDuration(sec: number): string {
 export function ControlPanel({
   studioMode,
   onStudioModeChange,
+  scenePresets,
+  activeScenePresetId,
+  onApplyScenePreset,
+  onRegisterCurrentAsPreset,
+  onOverwriteScenePreset,
+  onRenameScenePreset,
+  onDeleteScenePreset,
+  onRestoreDefaultScenePresets,
   avatarVisible,
   onToggleAvatarVisible,
   avatarEngine,
@@ -276,6 +297,18 @@ export function ControlPanel({
           <span>動画収録モード</span>
         </button>
       </div>
+
+      {/* 0.5. Scene Presets (1-click scene recall & user registration) */}
+      <ScenePresetsSection
+        presets={scenePresets}
+        activePresetId={activeScenePresetId}
+        onApplyPreset={onApplyScenePreset}
+        onRegisterCurrentAsPreset={onRegisterCurrentAsPreset}
+        onOverwritePreset={onOverwriteScenePreset}
+        onRenamePreset={onRenameScenePreset}
+        onDeletePreset={onDeleteScenePreset}
+        onRestoreDefaultPresets={onRestoreDefaultScenePresets}
+      />
 
       {/* Video Recording Mode Dedicated Quick Panel */}
       {studioMode === 'video' && (
@@ -1079,6 +1112,64 @@ export function ControlPanel({
                 ))}
               </div>
             </div>
+
+            <div className="font-scale-card">
+              <div className="font-scale-card-head">
+                <span>ページ {activeFlipIndex + 1} の文字サイズ（自動保存）</span>
+                <button
+                  id="btn-flip-font-reset"
+                  type="button"
+                  className="btn-link-reset"
+                  onClick={() =>
+                    onUpdateCurrentFlip({ ribbonFontScale: 100, bodyFontScale: 100 })
+                  }
+                  disabled={
+                    (currentFlip.ribbonFontScale ?? 100) === 100 &&
+                    (currentFlip.bodyFontScale ?? 100) === 100
+                  }
+                  title="このページの文字サイズを100%にリセット"
+                >
+                  <RotateCcw size={11} />
+                  <span>リセット</span>
+                </button>
+              </div>
+
+              <div className="slider-block">
+                <div className="slider-header">
+                  <label htmlFor="slider-flip-ribbon-font">見出し文字サイズ</label>
+                  <span className="mono-val">{currentFlip.ribbonFontScale ?? 100}%</span>
+                </div>
+                <input
+                  id="slider-flip-ribbon-font"
+                  type="range"
+                  min={60}
+                  max={160}
+                  step={5}
+                  value={currentFlip.ribbonFontScale ?? 100}
+                  onChange={(e) =>
+                    onUpdateCurrentFlip({ ribbonFontScale: Number(e.target.value) })
+                  }
+                />
+              </div>
+
+              <div className="slider-block">
+                <div className="slider-header">
+                  <label htmlFor="slider-flip-body-font">本文文字サイズ</label>
+                  <span className="mono-val">{currentFlip.bodyFontScale ?? 100}%</span>
+                </div>
+                <input
+                  id="slider-flip-body-font"
+                  type="range"
+                  min={60}
+                  max={160}
+                  step={5}
+                  value={currentFlip.bodyFontScale ?? 100}
+                  onChange={(e) =>
+                    onUpdateCurrentFlip({ bodyFontScale: Number(e.target.value) })
+                  }
+                />
+              </div>
+            </div>
           </div>
         )}
       </section>
@@ -1309,6 +1400,39 @@ export function ControlPanel({
               value={prediction.tanana}
               onChange={(e) =>
                 onPredictionChange({ ...prediction, tanana: e.target.value })
+              }
+            />
+          </div>
+        </div>
+
+        <div className="font-scale-card">
+          <div className="slider-block">
+            <div className="slider-header">
+              <label htmlFor="slider-pred-font">予想ボード 文字サイズ</label>
+              <div className="slider-right-group">
+                <span className="mono-val">{prediction.fontScale ?? 100}%</span>
+                <button
+                  id="btn-pred-font-reset"
+                  type="button"
+                  className="btn-link-reset"
+                  onClick={() => onPredictionChange({ ...prediction, fontScale: 100 })}
+                  disabled={(prediction.fontScale ?? 100) === 100}
+                  title="予想ボードの文字サイズを100%にリセット"
+                >
+                  <RotateCcw size={11} />
+                  <span>リセット</span>
+                </button>
+              </div>
+            </div>
+            <input
+              id="slider-pred-font"
+              type="range"
+              min={75}
+              max={140}
+              step={5}
+              value={prediction.fontScale ?? 100}
+              onChange={(e) =>
+                onPredictionChange({ ...prediction, fontScale: Number(e.target.value) })
               }
             />
           </div>

@@ -577,7 +577,7 @@ body.obs-transparent-body .stage-viewport {
 
 .keiba-telop-badge {
   font-family: var(--font-mono);
-  font-size: 0.61rem;
+  font-size: calc(0.61rem * var(--pred-font-scale, 1));
   font-weight: 700;
   letter-spacing: 0.08em;
   padding: 2px 6px;
@@ -589,7 +589,7 @@ body.obs-transparent-body .stage-viewport {
 
 .keiba-telop-race {
   font-family: var(--font-display);
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--pred-font-scale, 1));
   font-weight: 800;
   color: #fffdf5;
   letter-spacing: 0.03em;
@@ -621,10 +621,10 @@ body.obs-transparent-body .stage-viewport {
 .mark-badge {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: calc(22px * var(--pred-font-scale, 1));
+  height: calc(22px * var(--pred-font-scale, 1));
   border-radius: 6px;
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--pred-font-scale, 1));
   font-weight: 900;
   line-height: 1;
   flex-shrink: 0;
@@ -644,7 +644,7 @@ body.obs-transparent-body .stage-viewport {
 }
 
 .mark-label {
-  font-size: 0.68rem;
+  font-size: calc(0.68rem * var(--pred-font-scale, 1));
   font-weight: 700;
   color: #d8e5dd;
   flex-shrink: 0;
@@ -652,7 +652,7 @@ body.obs-transparent-body .stage-viewport {
 
 .horse-name {
   font-family: var(--font-display);
-  font-size: 0.9rem;
+  font-size: calc(0.9rem * var(--pred-font-scale, 1));
   font-weight: 800;
   color: #ffffff;
   letter-spacing: 0.02em;
@@ -714,7 +714,7 @@ body.obs-transparent-body .stage-viewport {
   top: -16px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100% - 28px);
+  max-width: calc(100% - 20px);
   padding: 4px 16px;
   border-radius: 999px;
   background: linear-gradient(135deg, #2ca35c 0%, #1d7641 100%);
@@ -731,7 +731,7 @@ body.obs-transparent-body .stage-viewport {
 
 .tv-flip-ribbon span {
   font-family: var(--font-display);
-  font-size: 0.82rem;
+  font-size: calc(0.82rem * var(--flip-ribbon-scale, 1));
   font-weight: 800;
   color: #ffffff;
   letter-spacing: 0.04em;
@@ -750,7 +750,7 @@ body.obs-transparent-body .stage-viewport {
 .tv-flip-body {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 0.96rem;
+  font-size: calc(0.96rem * var(--flip-body-scale, 1));
   font-weight: 800;
   line-height: 1.42;
   color: #1a231e;
@@ -2133,13 +2133,13 @@ input[type='range']::-webkit-slider-thumb {
   }
 
   .stage-workspace:not(.is-fullscreen) .keiba-telop-badge {
-    font-size: 0.52rem;
+    font-size: calc(0.52rem * var(--pred-font-scale, 1));
     padding: 2px 4px;
     letter-spacing: 0.04em;
   }
 
   .stage-workspace:not(.is-fullscreen) .keiba-telop-race {
-    font-size: 0.7rem;
+    font-size: calc(0.7rem * var(--pred-font-scale, 1));
   }
 
   .stage-workspace:not(.is-fullscreen) .keiba-telop-list {
@@ -2153,17 +2153,17 @@ input[type='range']::-webkit-slider-thumb {
   }
 
   .stage-workspace:not(.is-fullscreen) .mark-badge {
-    width: 18px;
-    height: 18px;
-    font-size: 0.68rem;
+    width: calc(18px * var(--pred-font-scale, 1));
+    height: calc(18px * var(--pred-font-scale, 1));
+    font-size: calc(0.68rem * var(--pred-font-scale, 1));
   }
 
   .stage-workspace:not(.is-fullscreen) .mark-label {
-    font-size: 0.62rem;
+    font-size: calc(0.62rem * var(--pred-font-scale, 1));
   }
 
   .stage-workspace:not(.is-fullscreen) .horse-name {
-    font-size: 0.78rem;
+    font-size: calc(0.78rem * var(--pred-font-scale, 1));
   }
 
   .stage-workspace:not(.is-fullscreen) .tv-flip-stage-wrap {
@@ -2183,7 +2183,7 @@ input[type='range']::-webkit-slider-thumb {
   }
 
   .stage-workspace:not(.is-fullscreen) .tv-flip-ribbon span {
-    font-size: 0.66rem;
+    font-size: calc(0.66rem * var(--flip-ribbon-scale, 1));
   }
 
   .stage-workspace:not(.is-fullscreen) .tv-flip-inner {
@@ -2191,7 +2191,7 @@ input[type='range']::-webkit-slider-thumb {
   }
 
   .stage-workspace:not(.is-fullscreen) .tv-flip-body {
-    font-size: 0.72rem;
+    font-size: calc(0.72rem * var(--flip-body-scale, 1));
   }
 }
 
@@ -6705,6 +6705,260 @@ input[type='range']::-webkit-slider-thumb {
   .nle-trans-dur-row {
     flex-wrap: wrap;
   }
+}
+
+/* =========================================================
+   Scene Presets (1-Click Scene Recall & User Registration)
+   ========================================================= */
+.panel-scene-presets {
+  border-color: rgba(230, 191, 90, 0.34);
+  background: linear-gradient(165deg, rgba(22, 42, 32, 0.94) 0%, rgba(14, 28, 22, 0.96) 100%);
+}
+
+.btn-preset-add-trigger {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(230, 191, 90, 0.45);
+  background: rgba(230, 191, 90, 0.14);
+  color: #f7dc88;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.btn-preset-add-trigger:hover {
+  background: rgba(230, 191, 90, 0.26);
+  border-color: rgba(247, 220, 136, 0.72);
+}
+
+.btn-preset-add-trigger.is-open {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #d6e4dc;
+}
+
+.scene-preset-add-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.scene-preset-add-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(230, 191, 90, 0.45);
+  background: rgba(8, 18, 13, 0.85);
+  color: #f4faf6;
+  font-size: 0.76rem;
+}
+
+.scene-preset-add-form input:focus {
+  outline: none;
+  border-color: #f0cb69;
+  box-shadow: 0 0 0 2px rgba(240, 203, 105, 0.2);
+}
+
+.btn-preset-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: linear-gradient(135deg, #2e9e5b 0%, #1f7a43 100%);
+  color: #ffffff;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.btn-preset-save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.scene-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.scene-preset-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(11, 23, 17, 0.78);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.scene-preset-card:hover {
+  border-color: rgba(230, 191, 90, 0.42);
+  background: rgba(18, 36, 27, 0.9);
+}
+
+.scene-preset-card.is-active {
+  border-color: #f0cb69;
+  background: linear-gradient(155deg, rgba(46, 158, 91, 0.24) 0%, rgba(230, 191, 90, 0.14) 100%);
+  box-shadow: 0 0 0 1px rgba(240, 203, 105, 0.32);
+}
+
+.scene-preset-apply-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 7px 8px 5px;
+  border: none;
+  background: transparent;
+  color: #f3faf5;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scene-preset-name {
+  font-size: 0.76rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #ffffff;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scene-preset-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  width: 100%;
+}
+
+.scene-preset-tag {
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #b7d2c2;
+}
+
+.scene-preset-tag.is-saved {
+  background: rgba(46, 158, 91, 0.36);
+  color: #a7f3d0;
+}
+
+.scene-preset-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 2px 5px 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.preset-mini-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9bb5a6;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.preset-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.preset-mini-btn.is-confirm {
+  color: #6ee7b7;
+  background: rgba(46, 158, 91, 0.24);
+}
+
+.preset-mini-btn.is-danger:hover {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+}
+
+.scene-preset-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px;
+}
+
+.scene-preset-rename-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(240, 203, 105, 0.55);
+  background: rgba(8, 18, 13, 0.9);
+  color: #ffffff;
+  font-size: 0.72rem;
+}
+
+.scene-preset-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  text-align: center;
+}
+
+.scene-preset-empty p {
+  margin: 0;
+  font-size: 0.73rem;
+  color: #9cb6a7;
+}
+
+/* =========================================================
+   Font Size Scale Cards (Flip Board & Prediction Board)
+   ========================================================= */
+.font-scale-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(9, 19, 14, 0.55);
+}
+
+.font-scale-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #b5cfc0;
+}
+
+.font-scale-card .btn-link-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 

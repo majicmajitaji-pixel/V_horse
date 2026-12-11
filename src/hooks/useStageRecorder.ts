@@ -507,8 +507,9 @@ export function useStageRecorder(
 
         if (cur.prediction.visible && hasPred) {
           const isLandscape = W > H;
+          const predScale = Math.max(0.75, Math.min(1.4, (cur.prediction.fontScale ?? 100) / 100));
           const padX = isLandscape ? 28 : 22;
-          const boxW = isLandscape ? 520 : W - padX * 2;
+          const boxW = isLandscape ? Math.round(520 * Math.max(1, predScale * 0.92)) : W - padX * 2;
           const boxX = padX;
           const boxY = isLandscape ? 24 : 34;
 
@@ -538,8 +539,8 @@ export function useStageRecorder(
             });
           }
 
-          const headerH = 52;
-          const rowH = 54;
+          const headerH = Math.round(52 * Math.max(0.88, predScale));
+          const rowH = Math.round(54 * Math.max(0.86, predScale));
           const boxH = headerH + rows.length * rowH + 22;
 
           ctx.save();
@@ -551,47 +552,63 @@ export function useStageRecorder(
           ctx.stroke();
 
           // Badge
-          drawRoundedRect(ctx, boxX + 18, boxY + 12, 132, 28, 7);
+          const badgeFontPx = Math.max(11, Math.round(15 * predScale));
+          const badgeW = Math.round(132 * Math.max(0.86, predScale));
+          const badgeH = Math.round(28 * Math.max(0.86, predScale));
+          const badgeY = boxY + Math.round((headerH - badgeH) / 2);
+          drawRoundedRect(ctx, boxX + 18, badgeY, badgeW, badgeH, 7);
           ctx.fillStyle = '#e6bf5a';
           ctx.fill();
           ctx.fillStyle = '#141a12';
-          ctx.font = '700 15px "JetBrains Mono", sans-serif';
+          ctx.font = `700 ${badgeFontPx}px "JetBrains Mono", sans-serif`;
           ctx.textBaseline = 'middle';
-          ctx.fillText('WINNING PICK', boxX + 27, boxY + 26);
+          ctx.fillText('WINNING PICK', boxX + 27, boxY + headerH / 2, badgeW - 14);
 
           // Race title
+          const raceFontPx = Math.max(16, Math.round(24 * predScale));
+          const raceX = boxX + 28 + badgeW;
           ctx.fillStyle = '#fffdf5';
-          ctx.font = '800 24px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif';
+          ctx.font = `800 ${raceFontPx}px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif`;
           ctx.fillText(
             cur.prediction.raceName.trim() || '注目レース予想',
-            boxX + 164,
-            boxY + 26,
-            boxW - 184,
+            raceX,
+            boxY + headerH / 2,
+            Math.max(80, boxW - (raceX - boxX) - 18),
           );
+
+          const markBoxSize = Math.round(34 * Math.max(0.84, predScale));
+          const markFontPx = Math.max(14, Math.round(20 * predScale));
+          const labelFontPx = Math.max(13, Math.round(18 * predScale));
+          const horseFontPx = Math.max(18, Math.round(26 * predScale));
 
           rows.forEach((row, idx) => {
             const ry = boxY + headerH + 10 + idx * rowH;
-            drawRoundedRect(ctx, boxX + 16, ry, boxW - 32, rowH - 8, 12);
+            const innerH = rowH - 8;
+            const rowMidY = ry + innerH / 2;
+            drawRoundedRect(ctx, boxX + 16, ry, boxW - 32, innerH, 12);
             ctx.fillStyle = idx === 0 ? 'rgba(255, 92, 122, 0.24)' : 'rgba(255, 255, 255, 0.08)';
             ctx.fill();
 
-            drawRoundedRect(ctx, boxX + 26, ry + 7, 34, 32, 8);
+            const markBoxY = ry + Math.round((innerH - markBoxSize) / 2);
+            drawRoundedRect(ctx, boxX + 26, markBoxY, markBoxSize, markBoxSize, 8);
             ctx.fillStyle = row.color;
             ctx.fill();
 
             ctx.fillStyle = '#ffffff';
-            ctx.font = '900 20px "Noto Sans JP", sans-serif';
+            ctx.font = `900 ${markFontPx}px "Noto Sans JP", sans-serif`;
             ctx.textAlign = 'center';
-            ctx.fillText(row.mark, boxX + 43, ry + 23);
+            ctx.fillText(row.mark, boxX + 26 + markBoxSize / 2, rowMidY);
 
+            const labelX = boxX + 36 + markBoxSize;
             ctx.textAlign = 'left';
             ctx.fillStyle = '#d8e5dd';
-            ctx.font = '700 18px "Noto Sans JP", sans-serif';
-            ctx.fillText(row.label, boxX + 70, ry + 23);
+            ctx.font = `700 ${labelFontPx}px "Noto Sans JP", sans-serif`;
+            ctx.fillText(row.label, labelX, rowMidY);
 
+            const nameX = labelX + Math.round(48 * Math.max(0.88, predScale));
             ctx.fillStyle = '#ffffff';
-            ctx.font = '800 26px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif';
-            ctx.fillText(row.name, boxX + 122, ry + 23, boxW - 150);
+            ctx.font = `800 ${horseFontPx}px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif`;
+            ctx.fillText(row.name, nameX, rowMidY, Math.max(100, boxW - (nameX - boxX) - 24));
           });
           ctx.restore();
         }
@@ -599,8 +616,31 @@ export function useStageRecorder(
         // 4. TV Variety Flip Board (Bottom Overlay)
         if (cur.flipVisible && cur.activeFlip) {
           const isLandscape = W > H;
+          const ribbonScale = Math.max(
+            0.6,
+            Math.min(1.6, (cur.activeFlip.ribbonFontScale ?? 100) / 100),
+          );
+          const bodyScale = Math.max(
+            0.6,
+            Math.min(1.6, (cur.activeFlip.bodyFontScale ?? 100) / 100),
+          );
+
           const boardW = isLandscape ? 500 : W - 56;
-          const boardH = isLandscape ? 230 : 270;
+          const baseBodyPx = isLandscape ? 30 : 38;
+          const bodyFontPx = Math.max(18, Math.round(baseBodyPx * bodyScale));
+          const lineH = Math.round(bodyFontPx * 1.38);
+          ctx.save();
+          ctx.font = `800 ${bodyFontPx}px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif`;
+          const lines = wrapLines(
+            ctx,
+            cur.activeFlip.body.trim() || 'フリップ本文を入力してください',
+            boardW - 72,
+          ).slice(0, 5);
+          ctx.restore();
+
+          const minBoardH = isLandscape ? 230 : 280;
+          const neededH = lines.length * lineH + 98;
+          const boardH = Math.min(isLandscape ? 340 : 480, Math.max(minBoardH, neededH));
           const boardX = isLandscape ? W - boardW - 32 : 28;
           const boardY = H - boardH - (isLandscape ? 28 : 46);
           const isPink = cur.activeFlip.theme === 'pink-gold';
@@ -626,10 +666,15 @@ export function useStageRecorder(
           ctx.stroke();
 
           // Top ribbon banner
-          const ribbonW = Math.min(boardW * 0.72, 390);
-          const ribbonH = 50;
+          const baseRibbonPx = isLandscape ? 25 : 32;
+          const ribbonFontPx = Math.max(16, Math.round(baseRibbonPx * ribbonScale));
+          const ribbonH = Math.max(46, Math.round((isLandscape ? 50 : 58) * Math.max(0.84, ribbonScale)));
+          const ribbonW = Math.min(
+            boardW - 36,
+            Math.max(Math.min(boardW * 0.72, 410), Math.round(380 * ribbonScale)),
+          );
           const ribbonX = boardX + (boardW - ribbonW) / 2;
-          const ribbonY = boardY - 24;
+          const ribbonY = boardY - Math.round(ribbonH * 0.48);
           drawRoundedRect(ctx, ribbonX, ribbonY, ribbonW, ribbonH, 12);
           ctx.fillStyle = isPink ? '#ff6f94' : '#268a4e';
           ctx.fill();
@@ -638,7 +683,7 @@ export function useStageRecorder(
           ctx.stroke();
 
           ctx.fillStyle = '#ffffff';
-          ctx.font = '800 25px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif';
+          ctx.font = `800 ${ribbonFontPx}px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(
@@ -650,15 +695,10 @@ export function useStageRecorder(
 
           // Body text
           ctx.fillStyle = '#1b241f';
-          ctx.font = '800 30px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif';
-          const lines = wrapLines(
-            ctx,
-            cur.activeFlip.body.trim() || 'フリップ本文を入力してください',
-            boardW - 72,
-          ).slice(0, 4);
-          const lineH = 44;
+          ctx.font = `800 ${bodyFontPx}px "M PLUS Rounded 1c", "Noto Sans JP", sans-serif`;
           const totalTextH = lines.length * lineH;
-          const startY = boardY + 38 + (boardH - 54 - totalTextH) / 2 + lineH / 2;
+          const topPad = Math.round(ribbonH * 0.65) + 12;
+          const startY = boardY + topPad + (boardH - topPad - 18 - totalTextH) / 2 + lineH / 2;
 
           lines.forEach((line, idx) => {
             ctx.fillText(line, boardX + boardW / 2, startY + idx * lineH, boardW - 64);
@@ -666,7 +706,7 @@ export function useStageRecorder(
           ctx.restore();
         }
 
-        // 5. Magical Girl Channel Title Overlay (with center-big & max-2-line auto-fit)
+        // 5. Magical Girl Channel Title Overlay (with center-big & max-2-line auto-fit + fontScale)
         const chCfg = cur.titleTelops.channel;
         if (chCfg.visible) {
           const isLandscape = W > H;
@@ -719,6 +759,8 @@ export function useStageRecorder(
             if (widest <= textSlotW * 0.92) break;
             chFontSize -= 1;
           }
+          const chFontMult = Math.max(0.7, Math.min(1.4, (chCfg.fontScale ?? 100) / 100));
+          chFontSize = Math.max(10, Math.round(chFontSize * chFontMult));
 
           const lineH = Math.round(chFontSize * 1.24);
           const totalH = chLines.length * lineH;
@@ -850,7 +892,7 @@ export function useStageRecorder(
             ctx.fillText(epLabel, cx, pillY + pillH / 2 + 1, pillW - 18);
           }
 
-          // Max-2-line auto-fitted main episode title inside the bright inner plate
+          // Max-2-line auto-fitted main episode title inside the bright inner plate (+ fontScale fine-tune)
           const epLines = splitMagicalTwoLines(epCfg.mainTitle, '今日の競馬予想！', 11);
           const slotW = frameW * 0.6;
           const epFamily = getMagicalFontFamily(epCfg.fontStyle);
@@ -864,6 +906,8 @@ export function useStageRecorder(
             if (widest <= slotW * 0.92) break;
             epFontSize -= 1;
           }
+          const epFontMult = Math.max(0.7, Math.min(1.4, (epCfg.fontScale ?? 100) / 100));
+          epFontSize = Math.max(11, Math.round(epFontSize * epFontMult));
 
           const lineH = Math.round(epFontSize * 1.3);
           const totalH = epLines.length * lineH;

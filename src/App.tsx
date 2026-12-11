@@ -23,6 +23,11 @@ import {
   saveOverlayClipToDb,
 } from './utils/clipStorage';
 import { inspectAudioFile, inspectOverlayFile } from './utils/mediaInspect';
+import {
+  createDefaultScenePresets,
+  loadInitialScenePresets,
+  saveScenePresetsToStorage,
+} from './utils/scenePresets';
 import { exportMergedTimelineVideo } from './utils/videoExporter';
 import {
   DEFAULT_LIVE2D_NECK_OFFSET,
@@ -50,6 +55,8 @@ import {
   type MobileMainTab,
   type OverlayClip,
   type PredictionData,
+  type ScenePreset,
+  type ScenePresetSnapshot,
   type SelectedTimelineItem,
   type StudioMode,
   type TimelineClip,
@@ -58,6 +65,8 @@ import {
 } from './types';
 
 const TITLE_TELOPS_STORAGE_KEY = 'vhorse_title_telops_v1';
+const FLIPS_STORAGE_KEY = 'vhorse_flips_v1';
+const PREDICTION_STORAGE_KEY = 'vhorse_prediction_v1';
 const MOTION_STRENGTH_STORAGE_KEY = 'vhorse_motion_strength_v1';
 const LIVE2D_SETTINGS_STORAGE_KEY = 'vhorse_live2d_settings_v1';
 
@@ -105,6 +114,7 @@ const DEFAULT_TITLE_TELOPS: TitleTelopSettings = {
     text: 'V-Horse 競馬予想チャンネル',
     position: 'top-left',
     size: 100,
+    fontScale: 100,
     fontStyle: 'rounded',
   },
   episode: {
@@ -113,6 +123,7 @@ const DEFAULT_TITLE_TELOPS: TitleTelopSettings = {
     mainTitle: '波乱の日本ダービー！\n本命はキミに決めた！',
     position: 'center',
     size: 100,
+    fontScale: 100,
     fontStyle: 'rounded',
   },
 };
@@ -123,18 +134,56 @@ function loadInitialTitleTelops(): TitleTelopSettings {
     const raw = window.localStorage.getItem(TITLE_TELOPS_STORAGE_KEY);
     if (!raw) return DEFAULT_TITLE_TELOPS;
     const parsed = JSON.parse(raw) as Partial<TitleTelopSettings>;
+    const chFontScale = parsed.channel?.fontScale;
+    const epFontScale = parsed.episode?.fontScale;
     return {
       channel: {
         ...DEFAULT_TITLE_TELOPS.channel,
         ...(parsed.channel ?? {}),
+        fontScale:
+          typeof chFontScale === 'number' && Number.isFinite(chFontScale)
+            ? Math.max(70, Math.min(140, Math.round(chFontScale)))
+            : 100,
       },
       episode: {
         ...DEFAULT_TITLE_TELOPS.episode,
         ...(parsed.episode ?? {}),
+        fontScale:
+          typeof epFontScale === 'number' && Number.isFinite(epFontScale)
+            ? Math.max(70, Math.min(140, Math.round(epFontScale)))
+            : 100,
       },
     };
   } catch {
     return DEFAULT_TITLE_TELOPS;
+  }
+}
+
+const DEFAULT_PREDICTION: PredictionData = {
+  visible: true,
+  raceName: '日本ダービー (GⅠ)',
+  honmei: 'ターフプリンセス',
+  taikou: 'サンデーサンライズ',
+  tanana: 'ゴールデンダッシュ',
+  fontScale: 100,
+};
+
+function loadInitialPrediction(): PredictionData {
+  if (typeof window === 'undefined') return DEFAULT_PREDICTION;
+  try {
+    const raw = window.localStorage.getItem(PREDICTION_STORAGE_KEY);
+    if (!raw) return DEFAULT_PREDICTION;
+    const parsed = JSON.parse(raw) as Partial<PredictionData>;
+    return {
+      ...DEFAULT_PREDICTION,
+      ...parsed,
+      fontScale:
+        typeof parsed.fontScale === 'number' && Number.isFinite(parsed.fontScale)
+          ? Math.max(75, Math.min(140, Math.round(parsed.fontScale)))
+          : 100,
+    };
+  } catch {
+    return DEFAULT_PREDICTION;
   }
 }
 
@@ -144,20 +193,59 @@ const INITIAL_FLIPS: FlipCard[] = [
     ribbon: '今日の本命！',
     body: '内枠先行＋上がり最速！\n芝2400mの適性がズバ抜け',
     theme: 'turf',
+    ribbonFontScale: 100,
+    bodyFontScale: 100,
   },
   {
     id: 'flip-2',
     ribbon: '注目ポイント！',
     body: '最終追い切りで自己ベスト更新\n馬体重＋4kgで仕上がり万全！',
     theme: 'pink-gold',
+    ribbonFontScale: 100,
+    bodyFontScale: 100,
   },
   {
     id: 'flip-3',
     ribbon: '買い目まとめ',
     body: '単勝 ◎ 1点勝負！\n馬連 ◎－○▲ で手堅く狙う！',
     theme: 'turf',
+    ribbonFontScale: 100,
+    bodyFontScale: 100,
   },
 ];
+
+function loadInitialFlips(): FlipCard[] {
+  if (typeof window === 'undefined') return INITIAL_FLIPS;
+  try {
+    const raw = window.localStorage.getItem(FLIPS_STORAGE_KEY);
+    if (!raw) return INITIAL_FLIPS;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_FLIPS;
+    const cleaned: FlipCard[] = [];
+    for (const item of parsed) {
+      if (item && typeof item === 'object' && typeof (item as FlipCard).id === 'string') {
+        const card = item as Partial<FlipCard>;
+        cleaned.push({
+          id: card.id as string,
+          ribbon: typeof card.ribbon === 'string' ? card.ribbon : '',
+          body: typeof card.body === 'string' ? card.body : '',
+          theme: card.theme === 'pink-gold' ? 'pink-gold' : 'turf',
+          ribbonFontScale:
+            typeof card.ribbonFontScale === 'number' && Number.isFinite(card.ribbonFontScale)
+              ? Math.max(60, Math.min(160, Math.round(card.ribbonFontScale)))
+              : 100,
+          bodyFontScale:
+            typeof card.bodyFontScale === 'number' && Number.isFinite(card.bodyFontScale)
+              ? Math.max(60, Math.min(160, Math.round(card.bodyFontScale)))
+              : 100,
+        });
+      }
+    }
+    return cleaned.length > 0 ? cleaned : INITIAL_FLIPS;
+  } catch {
+    return INITIAL_FLIPS;
+  }
+}
 
 const SUGGESTED_CUT_SUFFIXES = ['挨拶', '本命発表', '注目ポイント', '買い目まとめ'];
 
@@ -212,22 +300,20 @@ export default function App() {
   const wasInNativeFullscreenRef = useRef<boolean>(false);
   const enteredFsAtRef = useRef<number>(0);
 
-  // Prediction Telop
-  const [prediction, setPrediction] = useState<PredictionData>({
-    visible: true,
-    raceName: '日本ダービー (GⅠ)',
-    honmei: 'ターフプリンセス',
-    taikou: 'サンデーサンライズ',
-    tanana: 'ゴールデンダッシュ',
-  });
+  // Prediction Telop (persisted in localStorage including fontScale)
+  const [prediction, setPrediction] = useState<PredictionData>(loadInitialPrediction);
 
-  // TV Variety Flip Board State
+  // TV Variety Flip Board State (persisted per-page in localStorage including font scales)
   const [flipVisible, setFlipVisible] = useState<boolean>(false);
-  const [flips, setFlips] = useState<FlipCard[]>(INITIAL_FLIPS);
+  const [flips, setFlips] = useState<FlipCard[]>(loadInitialFlips);
   const [activeFlipIndex, setActiveFlipIndex] = useState<number>(0);
   const [flipAnimKey, setFlipAnimKey] = useState<number>(0);
   const [flipAnimDir, setFlipAnimDir] = useState<FlipAnimDir>('enter');
-  const nextFlipIdRef = useRef<number>(4);
+  const nextFlipIdRef = useRef<number>(100);
+
+  // Scene Presets (1-click scene snapshots, persisted in localStorage)
+  const [scenePresets, setScenePresets] = useState<ScenePreset[]>(loadInitialScenePresets);
+  const [activeScenePresetId, setActiveScenePresetId] = useState<string | null>(null);
 
   // Magical Girl Title Telops (persisted in localStorage) + OP Intro Playback State
   const [titleTelops, setTitleTelops] = useState<TitleTelopSettings>(loadInitialTitleTelops);
@@ -402,6 +488,29 @@ export default function App() {
       // Ignore storage quota / private mode errors
     }
   }, [titleTelops]);
+
+  // Persist per-page flip cards (including ribbon/body font scales) to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FLIPS_STORAGE_KEY, JSON.stringify(flips));
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }, [flips]);
+
+  // Persist prediction board (including font scale) to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PREDICTION_STORAGE_KEY, JSON.stringify(prediction));
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }, [prediction]);
+
+  // Persist user scene presets to localStorage
+  useEffect(() => {
+    saveScenePresetsToStorage(scenePresets);
+  }, [scenePresets]);
 
   // Clean up OP intro timeout on unmount
   useEffect(() => {
@@ -1259,12 +1368,14 @@ export default function App() {
   }, [tts, flips.length, flipVisible]);
 
   const handleAddFlip = useCallback(() => {
-    const id = `flip-${nextFlipIdRef.current++}`;
+    const id = `flip-${Date.now()}-${nextFlipIdRef.current++}`;
     const nextCard: FlipCard = {
       id,
       ribbon: `ポイント ${flips.length + 1}`,
       body: 'ここにフリップの本文を入力',
       theme: flips.length % 2 === 0 ? 'turf' : 'pink-gold',
+      ribbonFontScale: 100,
+      bodyFontScale: 100,
     };
     setFlips((prev) => [...prev, nextCard]);
     setActiveFlipIndex(flips.length);
@@ -1281,13 +1392,189 @@ export default function App() {
   }, [flips.length, activeFlipIndex]);
 
   const handleUpdateCurrentFlip = useCallback(
-    (patch: Partial<Pick<FlipCard, 'ribbon' | 'body' | 'theme'>>) => {
+    (
+      patch: Partial<
+        Pick<FlipCard, 'ribbon' | 'body' | 'theme' | 'ribbonFontScale' | 'bodyFontScale'>
+      >,
+    ) => {
       setFlips((prev) =>
         prev.map((card, idx) => (idx === activeFlipIndex ? { ...card, ...patch } : card)),
       );
     },
     [activeFlipIndex],
   );
+
+  // Scene Presets (1-click scene recall & registration)
+  const captureCurrentSceneSnapshot = useCallback((): ScenePresetSnapshot => {
+    const curFlip = flips[activeFlipIndex];
+    return {
+      avatarVisible,
+      avatarEngine,
+      cameraPreset: avatarEngine === 'live2d-webgl2' ? live2dCameraPreset : activeCameraPreset,
+      avatarVariant,
+      scale,
+      offsetY,
+      avatarPose,
+      expressionMode,
+      backgroundMode,
+      predictionVisible: prediction.visible,
+      predictionFontScale: prediction.fontScale ?? 100,
+      flipVisible,
+      activeFlipIndex,
+      flipRibbonFontScale: curFlip?.ribbonFontScale ?? 100,
+      flipBodyFontScale: curFlip?.bodyFontScale ?? 100,
+      channelTitleVisible: titleTelops.channel.visible,
+      channelTitlePosition: titleTelops.channel.position,
+      episodeTitleVisible: titleTelops.episode.visible,
+      episodeTitlePosition: titleTelops.episode.position,
+    };
+  }, [
+    avatarVisible,
+    avatarEngine,
+    live2dCameraPreset,
+    activeCameraPreset,
+    avatarVariant,
+    scale,
+    offsetY,
+    avatarPose,
+    expressionMode,
+    backgroundMode,
+    prediction.visible,
+    prediction.fontScale,
+    flipVisible,
+    activeFlipIndex,
+    flips,
+    titleTelops.channel.visible,
+    titleTelops.channel.position,
+    titleTelops.episode.visible,
+    titleTelops.episode.position,
+  ]);
+
+  const handleApplyScenePreset = useCallback(
+    (preset: ScenePreset) => {
+      const snap = preset.snapshot;
+      setAvatarVisible(snap.avatarVisible);
+      setAvatarEngine(snap.avatarEngine);
+      if (snap.cameraPreset) {
+        setLive2DCameraPreset(snap.cameraPreset);
+      }
+      setActiveCameraPreset(snap.cameraPreset);
+      setAvatarVariant(snap.avatarVariant);
+      setScale(snap.scale);
+      setOffsetY(snap.offsetY);
+      setAvatarPose(snap.avatarPose);
+      setExpressionMode(snap.expressionMode);
+      setBackgroundMode(snap.backgroundMode);
+
+      setPrediction((prev) => ({
+        ...prev,
+        visible: snap.predictionVisible,
+        ...(typeof snap.predictionFontScale === 'number'
+          ? { fontScale: Math.max(75, Math.min(140, Math.round(snap.predictionFontScale))) }
+          : {}),
+      }));
+
+      const clampedFlipIdx =
+        flips.length > 0 ? Math.max(0, Math.min(flips.length - 1, snap.activeFlipIndex)) : 0;
+      setActiveFlipIndex(clampedFlipIdx);
+      setFlipVisible(snap.flipVisible);
+      if (snap.flipVisible) {
+        setFlipAnimDir('enter');
+        setFlipAnimKey((k) => k + 1);
+      }
+      if (
+        typeof snap.flipRibbonFontScale === 'number' ||
+        typeof snap.flipBodyFontScale === 'number'
+      ) {
+        setFlips((prev) =>
+          prev.map((card, idx) =>
+            idx === clampedFlipIdx
+              ? {
+                  ...card,
+                  ...(typeof snap.flipRibbonFontScale === 'number'
+                    ? {
+                        ribbonFontScale: Math.max(
+                          60,
+                          Math.min(160, Math.round(snap.flipRibbonFontScale)),
+                        ),
+                      }
+                    : {}),
+                  ...(typeof snap.flipBodyFontScale === 'number'
+                    ? {
+                        bodyFontScale: Math.max(
+                          60,
+                          Math.min(160, Math.round(snap.flipBodyFontScale)),
+                        ),
+                      }
+                    : {}),
+                }
+              : card,
+          ),
+        );
+      }
+
+      setTitleTelops((prev) => ({
+        channel: {
+          ...prev.channel,
+          visible: snap.channelTitleVisible,
+          ...(snap.channelTitlePosition ? { position: snap.channelTitlePosition } : {}),
+        },
+        episode: {
+          ...prev.episode,
+          visible: snap.episodeTitleVisible,
+          ...(snap.episodeTitlePosition ? { position: snap.episodeTitlePosition } : {}),
+        },
+      }));
+
+      setActiveScenePresetId(preset.id);
+    },
+    [flips.length],
+  );
+
+  const handleRegisterCurrentAsPreset = useCallback(
+    (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const newPreset: ScenePreset = {
+        id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmed,
+        snapshot: captureCurrentSceneSnapshot(),
+        updatedAt: Date.now(),
+      };
+      setScenePresets((prev) => [...prev, newPreset]);
+      setActiveScenePresetId(newPreset.id);
+    },
+    [captureCurrentSceneSnapshot],
+  );
+
+  const handleOverwriteScenePreset = useCallback(
+    (id: string) => {
+      const snap = captureCurrentSceneSnapshot();
+      setScenePresets((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, snapshot: snap, updatedAt: Date.now() } : p)),
+      );
+      setActiveScenePresetId(id);
+    },
+    [captureCurrentSceneSnapshot],
+  );
+
+  const handleRenameScenePreset = useCallback((id: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setScenePresets((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, name: trimmed, updatedAt: Date.now() } : p)),
+    );
+  }, []);
+
+  const handleDeleteScenePreset = useCallback((id: string) => {
+    setScenePresets((prev) => prev.filter((p) => p.id !== id));
+    setActiveScenePresetId((cur) => (cur === id ? null : cur));
+  }, []);
+
+  const handleRestoreDefaultScenePresets = useCallback(() => {
+    setScenePresets(createDefaultScenePresets());
+    setActiveScenePresetId(null);
+  }, []);
 
   // Keyboard shortcuts: 1/2/3 expressions, Q/W/E camera presets, ArrowLeft/Right flip turn, Esc exit fullscreen
   useEffect(() => {
@@ -1563,6 +1850,14 @@ export default function App() {
           <ControlPanel
             studioMode={studioMode}
             onStudioModeChange={setStudioMode}
+            scenePresets={scenePresets}
+            activeScenePresetId={activeScenePresetId}
+            onApplyScenePreset={handleApplyScenePreset}
+            onRegisterCurrentAsPreset={handleRegisterCurrentAsPreset}
+            onOverwriteScenePreset={handleOverwriteScenePreset}
+            onRenameScenePreset={handleRenameScenePreset}
+            onDeleteScenePreset={handleDeleteScenePreset}
+            onRestoreDefaultScenePresets={handleRestoreDefaultScenePresets}
             avatarVisible={avatarVisible}
             onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
             avatarEngine={avatarEngine}

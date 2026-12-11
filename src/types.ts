@@ -28,6 +28,8 @@ export interface FlipCard {
   ribbon: string;
   body: string;
   theme: FlipTheme;
+  ribbonFontScale?: number; // 60..160 (%)
+  bodyFontScale?: number; // 60..160 (%)
 }
 
 export type AvatarSpriteKey =
@@ -115,6 +117,7 @@ export interface PredictionData {
   honmei: string; // ◎ 本命
   taikou: string; // ○ 対抗
   tanana: string; // ▲ 単穴
+  fontScale?: number; // 75..140 (%)
 }
 
 export type AivisConnectionMode = 'local' | 'cloud';
@@ -255,6 +258,7 @@ export interface ChannelTitleSettings {
   text: string;
   position: ChannelTitlePosition;
   size: number; // 65..150 (%)
+  fontScale?: number; // 70..140 (%) fine-tune multiplier on auto-fit text
   fontStyle: TitleFontStyle;
 }
 
@@ -264,6 +268,7 @@ export interface EpisodeTitleSettings {
   mainTitle: string;
   position: EpisodeTitlePosition;
   size: number; // 75..150 (%)
+  fontScale?: number; // 70..140 (%) fine-tune multiplier on auto-fit text
   fontStyle: TitleFontStyle;
 }
 
@@ -308,6 +313,35 @@ export const AVATAR_POSE_SPRITES: Record<SpecialPoseKey, { closed: string; open:
     open: `${BASE_URL}avatar/poses/think_open.png`,
   },
 };
+
+export interface ScenePresetSnapshot {
+  avatarVisible: boolean;
+  avatarEngine: AvatarEngineMode;
+  cameraPreset: CameraPreset | null;
+  avatarVariant: AvatarVariant;
+  scale: number;
+  offsetY: number;
+  avatarPose: AvatarPose;
+  expressionMode: ExpressionMode;
+  backgroundMode: BackgroundMode;
+  predictionVisible: boolean;
+  predictionFontScale?: number;
+  flipVisible: boolean;
+  activeFlipIndex: number;
+  flipRibbonFontScale?: number;
+  flipBodyFontScale?: number;
+  channelTitleVisible: boolean;
+  channelTitlePosition?: ChannelTitlePosition;
+  episodeTitleVisible: boolean;
+  episodeTitlePosition?: EpisodeTitlePosition;
+}
+
+export interface ScenePreset {
+  id: string;
+  name: string;
+  snapshot: ScenePresetSnapshot;
+  updatedAt: number;
+}
 
 
 

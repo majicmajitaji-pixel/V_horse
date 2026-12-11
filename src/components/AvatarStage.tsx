@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Monitor, Smartphone, Maximize2, X, User, EyeOff, Layers, Sparkles } from 'lucide-react';
 import { Live2DStageCanvas } from '../live2d/Live2DStageCanvas';
 import { ProgramMonitor } from './ProgramMonitor';
@@ -305,19 +305,21 @@ export function AvatarStage({
     () => splitMagicalTwoLines(titleTelops.channel.text, 'V-Horse チャンネル', 11.5),
     [titleTelops.channel.text],
   );
-  const channelFontCqw = useMemo(
-    () => computeAutoFitCqw(channelLines, 71.5, 9.2, 6.6, 3.6),
-    [channelLines],
-  );
+  const channelFontCqw = useMemo(() => {
+    const base = computeAutoFitCqw(channelLines, 71.5, 9.2, 6.6, 3.6);
+    const mult = (titleTelops.channel.fontScale ?? 100) / 100;
+    return Number(Math.max(2.4, Math.min(14.5, base * mult)).toFixed(2));
+  }, [channelLines, titleTelops.channel.fontScale]);
 
   const episodeLines = useMemo(
     () => splitMagicalTwoLines(titleTelops.episode.mainTitle, '今日の競馬予想！', 11),
     [titleTelops.episode.mainTitle],
   );
-  const episodeFontCqw = useMemo(
-    () => computeAutoFitCqw(episodeLines, 61, 8.2, 5.8, 3.3),
-    [episodeLines],
-  );
+  const episodeFontCqw = useMemo(() => {
+    const base = computeAutoFitCqw(episodeLines, 61, 8.2, 5.8, 3.3);
+    const mult = (titleTelops.episode.fontScale ?? 100) / 100;
+    return Number(Math.max(2.2, Math.min(13.5, base * mult)).toFixed(2));
+  }, [episodeLines, titleTelops.episode.fontScale]);
 
   const channelWidthPct = useMemo(() => {
     const isBig = titleTelops.channel.position === 'center-big';
@@ -555,6 +557,12 @@ export function AvatarStage({
             <div
               id="keiba-prediction-telop"
               className={`keiba-telop ${aspectRatio === '16:9' ? 'is-landscape' : ''}`}
+              data-font-scale={prediction.fontScale ?? 100}
+              style={
+                {
+                  '--pred-font-scale': (prediction.fontScale ?? 100) / 100,
+                } as CSSProperties
+              }
             >
               <div className="keiba-telop-header">
                 <span className="keiba-telop-badge">WINNING PICK</span>
@@ -707,6 +715,14 @@ export function AvatarStage({
               <div
                 key={`${activeFlip.id}-${flipAnimKey}`}
                 className={`tv-flip-board theme-${activeFlip.theme} ${flipAnimClass}`}
+                data-ribbon-scale={activeFlip.ribbonFontScale ?? 100}
+                data-body-scale={activeFlip.bodyFontScale ?? 100}
+                style={
+                  {
+                    '--flip-ribbon-scale': (activeFlip.ribbonFontScale ?? 100) / 100,
+                    '--flip-body-scale': (activeFlip.bodyFontScale ?? 100) / 100,
+                  } as CSSProperties
+                }
               >
                 <div className="tv-flip-ribbon">
                   <span>{activeFlip.ribbon.trim() || '注目ポイント！'}</span>

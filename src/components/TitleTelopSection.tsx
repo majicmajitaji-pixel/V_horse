@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Sparkles, Wand2 } from 'lucide-react';
+import { Eye, EyeOff, RotateCcw, Sparkles, Wand2 } from 'lucide-react';
 import type {
   ChannelTitlePosition,
   ChannelTitleSettings,
@@ -43,6 +43,8 @@ export function TitleTelopSection({
   onPlayEpisodeIntro,
 }: TitleTelopSectionProps) {
   const { channel, episode } = settings;
+  const channelFontScale = channel.fontScale ?? 100;
+  const episodeFontScale = episode.fontScale ?? 100;
 
   return (
     <section
@@ -131,6 +133,36 @@ export function TitleTelopSection({
             step={5}
             value={channel.size}
             onChange={(e) => onUpdateChannel({ size: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="slider-block">
+          <div className="slider-header">
+            <label htmlFor="slider-channel-font-scale">文字サイズ倍率（微調整）</label>
+            <div className="slider-right-group">
+              <span className="mono-val">{channelFontScale}%</span>
+              {channelFontScale !== 100 && (
+                <button
+                  id="btn-channel-font-reset"
+                  type="button"
+                  className="btn-link-reset"
+                  onClick={() => onUpdateChannel({ fontScale: 100 })}
+                  title="文字サイズ倍率を100%に戻す"
+                >
+                  <RotateCcw size={11} />
+                  <span>100%</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <input
+            id="slider-channel-font-scale"
+            type="range"
+            min={70}
+            max={140}
+            step={5}
+            value={channelFontScale}
+            onChange={(e) => onUpdateChannel({ fontScale: Number(e.target.value) })}
           />
         </div>
       </div>
@@ -238,6 +270,36 @@ export function TitleTelopSection({
             step={5}
             value={episode.size}
             onChange={(e) => onUpdateEpisode({ size: Number(e.target.value) })}
+          />
+        </div>
+
+        <div className="slider-block">
+          <div className="slider-header">
+            <label htmlFor="slider-episode-font-scale">文字サイズ倍率（微調整）</label>
+            <div className="slider-right-group">
+              <span className="mono-val">{episodeFontScale}%</span>
+              {episodeFontScale !== 100 && (
+                <button
+                  id="btn-episode-font-reset"
+                  type="button"
+                  className="btn-link-reset"
+                  onClick={() => onUpdateEpisode({ fontScale: 100 })}
+                  title="文字サイズ倍率を100%に戻す"
+                >
+                  <RotateCcw size={11} />
+                  <span>100%</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <input
+            id="slider-episode-font-scale"
+            type="range"
+            min={70}
+            max={140}
+            step={5}
+            value={episodeFontScale}
+            onChange={(e) => onUpdateEpisode({ fontScale: Number(e.target.value) })}
           />
         </div>
       </div>
