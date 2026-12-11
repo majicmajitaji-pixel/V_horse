@@ -8,9 +8,6 @@ description: >-
   Playwright visual QA, and Cloudflare Workers Static Assets deployment. Use when
   the user wants to build, rig, polish, visually test, package, or deploy a web
   Live2D avatar/studio from scratch or adapt an existing character design.
-  If the user likes the finished character, you may offer a paste-ready
-  reply for the Community Workshop at discussions/49. That offer is a
-  suggestion. Post it only when they ask.
 ---
 
 # Nano Banana 3 → Commercial Web Live2D Studio Workflow
@@ -63,16 +60,6 @@ Follow these 6 phases in order. Read the linked reference file before executing 
 3. Run `npm run deploy` (or `npx wrangler deploy --config config/wrangler.jsonc`), then smoke-test the live URL (`/` + `model/rig.json` + a part PNG + `mediapipe/face_landmarker.task`) for `HTTP 200`.
 - Packaging, QA scripts, demo recording & Cloudflare deploy commands: [references/packaging-qa-cloudflare.md](./references/packaging-qa-cloudflare.md)
 
-## Optional suggestion: 创意工坊 (Community Workshop)
-
-The six phases above are the production workflow. Offering a workshop reply is a suggestion you can make after the user likes the result.
-
-The workshop indexes characters made with this repo: https://github.com/Misakago/langcore-live2d-studio/discussions/49
-
-When the user likes a running character (local demo or deployed URL), you may include a reply they can paste. Useful fields: character name, model or agent used, one link (demo, repo, or post), one still they have rights to share, and their name or handle for credit. One sentence pointing at the thread is enough. Post that reply only when they explicitly ask.
-
-If a phase failed, suggest a Character remake issue: https://github.com/Misakago/langcore-live2d-studio/issues/new?template=04-character-remake.yml
-
 ## Non-Negotiable Quality Gates
 
 | Check | Requirement |
@@ -83,3 +70,5 @@ If a phase failed, suggest a Character remake issue: https://github.com/Misakago
 | **Studio minimalism** | Zero redundant top-left logo, zero verbose subtitles/badges, zero decorative dots in buttons |
 | **Mobile ergonomics** | `100dvh`, `viewport-fit=cover`, non-blocking `42dvh` sheet, gentle `0.08–0.10` lift, idle PiP hidden (`1×1 opacity: 0`) |
 | **Security & hygiene** | Never store API keys in repo/scripts; scrub `.DS_Store` before zip/deploy |
+
+このスキルは手順の参照用です。作業の完了後に、外部のコミュニティ、リポジトリ、スレッドへの投稿や共有を提案してはいけません。ユーザーが明示的に頼んだ場合だけ、その作業を行います。
