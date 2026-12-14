@@ -1218,7 +1218,7 @@ export default function App() {
   const selectCameraPreset = useCallback(
     (preset: CameraPreset) => {
       setActiveCameraPreset(preset);
-      if (avatarEngine === 'live2d-webgl2') {
+      if (avatarEngine === 'live2d-webgl2' || avatarEngine === 'vrm-3d') {
         setLive2DCameraPreset(preset);
         setScale(100);
         setOffsetY(0);

@@ -473,7 +473,7 @@ export function ControlPanel({
       <section className="panel-section">
         <div className="section-heading">
           <Camera size={15} />
-          <h2>キャラ表示・ポーズ・Live2D</h2>
+          <h2>キャラ表示・ポーズ・Live2D / 3D</h2>
           <button
             id="btn-panel-avatar-toggle"
             type="button"
@@ -518,14 +518,16 @@ export function ControlPanel({
           </button>
         </div>
 
-        {/* Shared 4-Pose Switcher (Z / X / C / V) — works in BOTH 2D Pose & Live2D WebGL2 modes! */}
+        {/* Shared 4-Pose Switcher (Z / X / C / V) — works across 2D Pose, Live2D, and 3D (VRM) */}
         <div className="rig-controls-box">
           <div className="rig-intensity-block">
             <div className="rig-sub-header">
               <span className="rig-sub-label">
                 {avatarEngine === 'live2d-webgl2'
                   ? '全身ボディポーズ（顔Live2D維持で切替）'
-                  : 'ポーズ切り替え（口パク＆体スウェイ連動）'}
+                  : avatarEngine === 'vrm-3d'
+                    ? '3D腕ポーズ切り替え（カメラ・表情維持）'
+                    : 'ポーズ切り替え（口パク＆体スウェイ連動）'}
               </span>
               <span className="section-hint">Z / X / C / V</span>
             </div>
@@ -741,6 +743,13 @@ export function ControlPanel({
                 </div>
               </details>
             </>
+          ) : avatarEngine === 'vrm-3d' ? (
+            <div className="vrm-info-box" role="note">
+              <span className="vrm-info-badge">3D VRM</span>
+              <span>
+                まばたき・呼吸・視線・髪/スカート揺れは常時動作中。画角（Q/W/E）・ポーズ（Z/X/C/V）・表情（1/2/3）・口パクと連動します。
+              </span>
+            </div>
           ) : (
             <div className="slider-block">
               <div className="slider-header">
@@ -765,7 +774,7 @@ export function ControlPanel({
           {CAMERA_KEYS.map((preset) => {
             const meta = CAMERA_PRESETS[preset];
             const isPresetActive =
-              avatarEngine === 'live2d-webgl2'
+              avatarEngine !== '2d-pose'
                 ? live2dCameraPreset === preset
                 : activeCameraPreset === preset && (preset === 'full' || avatarPose === 'normal');
             return (
