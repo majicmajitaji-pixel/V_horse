@@ -6,12 +6,15 @@ Live2D版と同じキャラクター(ジョッキー服)の3Dモデル(VRM)を�
 詳しい仕様は [`VRM_HANDOVER_SPEC.md`](./VRM_HANDOVER_SPEC.md) を参照してください。
 アプリで使うのは `public/avatar/vrm/V_horse_avatar.vrm` の1ファイルだけです(以前の段階のモデルや柄画像は削除済み)。
 
+モデルの詳しい仕様は [`docs/VRM_MODEL_SPEC.md`](./VRM_MODEL_SPEC.md)、組み込みの詳細は [`docs/VRM_HANDOVER_SPEC.md`](./VRM_HANDOVER_SPEC.md)。
+
 ## 追加したもの
 
 | パス | 内容 |
 |---|---|
 | `public/avatar/vrm/V_horse_avatar.vrm` | 完成版 VRM 1.0(衣装込み・軽量化済み、約16MB、約7.6万三角形) |
 | `tools/blender_outfit/` | 衣装を生成して VRM に焼き込む Blender スクリプトと使い方(`README.md`) |
+| `docs/VRM_MODEL_SPEC.md` | モデル仕様書 |
 | `src/vrm/VrmStageCanvas.tsx` | 参考実装。`Live2DStageCanvas` と同じ入力で3Dアバターを描画するコンポーネント(未接続) |
 | `package.json` | `three@0.160`、`@pixiv/three-vrm@3.1`、`@types/three@0.160` を追加 |
 
