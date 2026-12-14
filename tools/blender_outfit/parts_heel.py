@@ -98,39 +98,54 @@ def apply_heels():
     return made, lift
 
 
-def block_heel(arm, tag, side, inset=0.12):
-    """Pink block under the raised heel: the heel part of the sole's footprint, from the floor up to the sole."""
+def block_heel(arm, tag, side, inset=0.04):
+    """Pink block under the raised heel. Its outline is the back part of the sole's footprint (all the way to
+    the sole's rear edge); its top follows the sole's underside, so there is no gap and nothing overhangs."""
+    from parts_top import bvh_of
     sole = bpy.data.objects[f'Limb_Sole_{tag}']
+    bvh = bvh_of(sole)
     mw = sole.matrix_world
     pts = [mw @ v.co for v in sole.data.vertices]
     foot = arm.data.bones[f'J_Bip_{tag}_Foot']
     ankle = arm.matrix_world @ foot.head_local
-    back = [p for p in pts if p.y > ankle.y - 0.010]
+    cut = ankle.y - 0.004                      # front face of the heel block
+    back = [p for p in pts if p.y > cut]
     if not back:
         return None
     cx = sum(p.x for p in back) / len(back)
-    cy = sum(p.y for p in back) / len(back)
-    # footprint outline: farthest heel point per angle around the heel centre
-    n = 28
+    cy = (cut + max(p.y for p in back)) / 2
+    # true outline of the heel part of the sole: farthest point per angle bin (radial, so corners do not overshoot)
+    from parts_top import fill_ring, smooth_ring
+    n = 40
+    radial = [0.0] * n
+    for p in back:
+        a = math.atan2(p.y - cy, p.x - cx) % (2 * math.pi)
+        k = int(a / (2 * math.pi) * n) % n
+        radial[k] = max(radial[k], math.hypot(p.x - cx, p.y - cy))
+    radial = smooth_ring(fill_ring(radial, [r > 0 for r in radial]), 1)
     ring = []
     for k in range(n):
-        a = 2 * math.pi * k / n
-        d = Vector((math.cos(a), math.sin(a), 0))
-        best = max(back, key=lambda p: (p.x - cx) * d.x + (p.y - cy) * d.y)
-        r = max(0.006, (best.x - cx) * d.x + (best.y - cy) * d.y)
-        ring.append((a, r * (1 - inset)))
-    top = min(p.z for p in back) + 0.002
-    mb = L.MeshBuilder(f'Limb_Heel_{tag}')
-    for k in range(n):
-        a0, r0 = ring[k]
-        a1, r1 = ring[(k + 1) % n]
+        a = 2 * math.pi * (k + 0.5) / n
+        r = max(0.006, radial[k] * (1 - inset))
+        ring.append(Vector((cx + r * math.cos(a), max(cut, cy + r * math.sin(a)), 0.0)))
 
-        def q(a, r, z, shrink):
-            return Vector((cx + r * shrink * math.cos(a), cy + r * shrink * math.sin(a), z))
-        bot0, bot1 = q(a0, r0, 0.0, 0.92), q(a1, r1, 0.0, 0.92)
-        t0, t1 = q(a0, r0, top, 1.0), q(a1, r1, top, 1.0)
-        mb.add_face([bot0, bot1, t1, t0], 'pink_shoe', outline=0.0010)
-        mb.add_face([Vector((cx, cy, 0.0)), bot1, bot0], 'pink_dark', outline=0.0010)
+    def underside(q):
+        hit = bvh.ray_cast(Vector((q.x, q.y, -0.05)), Vector((0, 0, 1)), 0.5)
+        return hit[0].z if hit[0] is not None else None
+    tops = [underside(q) for q in ring]
+    known = [t for t in tops if t is not None]
+    fallback = min(known) if known else 0.03
+    tops = [(t if t is not None else fallback) + 0.003 for t in tops]   # tuck slightly into the sole
+    mb = L.MeshBuilder(f'Limb_Heel_{tag}')
+    centre = Vector((cx, cy, 0.0))
+    for k in range(n):
+        q0, q1 = ring[k], ring[(k + 1) % n]
+        b0 = centre + (q0 - centre) * 0.975
+        b1 = centre + (q1 - centre) * 0.975
+        t0 = Vector((q0.x, q0.y, tops[k]))
+        t1 = Vector((q1.x, q1.y, tops[(k + 1) % n]))
+        mb.add_face([b0, b1, t1, t0], 'pink_shoe', outline=0.0010)
+        mb.add_face([centre, b1, b0], 'pink_dark', outline=0.0010)
     obj = mb.build()
     bm = bmesh.new()
     bm.from_mesh(obj.data)

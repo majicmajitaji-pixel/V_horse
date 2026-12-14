@@ -35,7 +35,7 @@ V_horse(競馬予想VTuber収録アプリ)で使っている Live2D 風アバタ
 
 | パス | 種別 | 説明 |
 |---|---|---|
-| `public/avatar/vrm/V_horse_avatar.vrm` | モデル | **完成版**(衣装焼き込み済み)VRM 1.0、17,624,532 bytes、MD5 `c91d0b1988f53ee334909ff7183c722e` |
+| `public/avatar/vrm/V_horse_avatar.vrm` | モデル | **完成版**(衣装焼き込み済み)VRM 1.0、17,627,924 bytes、MD5 `c99aa46e84ad235dd8551d916f0f724d` |
 | `tools/blender_outfit/*.py` | コード | 衣装を生成して VRM に焼き込む Blender スクリプト(使い方は同フォルダの `README.md`) |
 | `src/vrm/VrmStageCanvas.tsx` | コード | 参考実装の描画コンポーネント(未接続) |
 | (履歴)コミット `7814378` の `public/avatar/vrm/V_horse_avatar.vrm` | モデル | 衣装を焼き込む前の VRoid 素体(MD5 `0b51b3949eb7d74dedb36fdff2406eb7`)。**衣装ビルドの入力専用で、アプリでは使わない** |
@@ -135,7 +135,7 @@ V_horse(競馬予想VTuber収録アプリ)で使っている Live2D 風アバタ
 | ベルト / バックル | `Lower_Belt` / `Lower_Buckle` | 茶+ステッチ / 金の蹄鉄(釘穴 6 個) | ウェイト転写 / 腰の骨に固定 |
 | カードケース | `Lower_Pouch` | 左腰、白いケース+黒い窓枠+ピンクのストラップ+金具 | 腰の骨に固定 |
 | 手袋 / 手首ベルト | `Limb_Glove_L/R` / `Limb_Cuff_L/R` | 体の手を複製(指の付け根の 45% で切った指なし)、白+ピンクふち | 体のウェイトをそのまま使用 |
-| ブーツ | `Limb_Boot_L/R` ほか `Limb_Sole` `Limb_Strap` `Limb_AnkleStrap` `Limb_BootParts` `Limb_Heel` | 旧ブーツを採寸した短いブーツ、ピンクの厚底、茶ベルト 2 本、金具、引き手、かかと下のブロックヒール(高さ約 4 cm) | 旧ブーツからウェイト転写 / ヒールは足の骨 100% |
+| ブーツ | `Limb_Boot_L/R` ほか `Limb_Sole` `Limb_Strap` `Limb_AnkleStrap` `Limb_BootParts` `Limb_Heel` | 旧ブーツを採寸した短いブーツ、ピンクの厚底、茶ベルト 2 本、金具、引き手、かかと下のブロックヒール(高さ約 4 cm。靴底の後ろ半分の外形をなぞり、上面は靴底の裏に沿わせている) | 旧ブーツからウェイト転写 / ヒールは足の骨 100% |
 | イヤリング | `Finish_Earrings` | 金フック・チェーン・オレンジのしずく・パール | 頭の骨に固定 |
 | ほおの赤み | `Finish_Blush` | ほおに沿った半透明ピンクの楕円 2 つ。基本形では点に縮んで見えず、シェイプキー `Blush` で現れる | 頭の骨に固定 |
 
