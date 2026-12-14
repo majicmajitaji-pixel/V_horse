@@ -35,7 +35,7 @@ mkdir -p userscripts/addons && cp -r vrm-addon/src/io_scene_vrm userscripts/addo
 export BLENDER_USER_SCRIPTS=$PWD/userscripts
 
 # 3) 元の VRM(VRoid 書き出しの素体)を用意する
-#    衣装を焼き込む前の版はリポジトリの履歴にある
+#    衣装を焼き込む前の版はリポジトリの履歴にある(ビルドの入力専用。アプリでは使わない)
 git show 7814378:public/avatar/vrm/V_horse_avatar.vrm > base.vrm
 
 # 4) ビルド(最後の数字は段階。省略時 5 = 全部)

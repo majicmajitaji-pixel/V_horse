@@ -4,6 +4,7 @@ Live2D版と同じキャラクター(ジョッキー服)の3Dモデル(VRM)を�
 顔・髪・体は VRoid Studio 製、**衣装はすべて Blender の Python コードで作って VRM に焼き込み済み**です。
 このブランチでは **素材・ライブラリ・参考実装まで** を入れてあり、アプリ本体(AvatarStage / App)への組み込みはまだしていません。
 詳しい仕様は [`VRM_HANDOVER_SPEC.md`](./VRM_HANDOVER_SPEC.md) を参照してください。
+アプリで使うのは `public/avatar/vrm/V_horse_avatar.vrm` の1ファイルだけです(以前の段階のモデルや柄画像は削除済み)。
 
 ## 追加したもの
 
@@ -12,7 +13,6 @@ Live2D版と同じキャラクター(ジョッキー服)の3Dモデル(VRM)を�
 | `public/avatar/vrm/V_horse_avatar.vrm` | 完成版 VRM 1.0(衣装込み、約17MB) |
 | `tools/blender_outfit/` | 衣装を生成して VRM に焼き込む Blender スクリプトと使い方(`README.md`) |
 | `src/vrm/VrmStageCanvas.tsx` | 参考実装。`Live2DStageCanvas` と同じ入力で3Dアバターを描画するコンポーネント(未接続) |
-| `design/vrm_textures/*.png` | VRoid 時代に使った柄画像(記録として保管、現行モデルでは未使用) |
 | `package.json` | `three@0.160`、`@pixiv/three-vrm@3.1`、`@types/three@0.160` を追加 |
 
 ## モデルに入っているもの
@@ -53,5 +53,5 @@ Live2D版と同じキャラクター(ジョッキー服)の3Dモデル(VRM)を�
 
 ## 元データ
 
-- VRoid Studio のプロジェクト(顔・髪・体):作者のMac `書類/V_horse_avatar.vroid`(このリポジトリには入れていません)
+- VRoid Studio のプロジェクト(顔・髪・体を直すときだけ使用):作者のMac `書類/V_horse_avatar.vroid`(このリポジトリには入れていません)
 - VRM のライセンス設定:作者「おるか」、作者のみ・個人非営利、再配布・改変は「禁止」(作者本人の利用には影響しません)

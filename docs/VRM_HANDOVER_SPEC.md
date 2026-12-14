@@ -5,6 +5,8 @@
 - 関連ドキュメント:[`docs/VRM_3D_AVATAR.md`](./VRM_3D_AVATAR.md)(組み込み手順の要約)
 - 動作確認用プレビュー(作者のみ閲覧可):https://claude.ai/artifact/UEXNkjHW8JEZMtxmXaGKdZ (VRMファイルをドラッグして表示)
 
+> **最新の方式は「衣装を Blender で作って VRM に焼き込み済み」**。VRoid で衣装を作っていた段階や、アプリ側のコードで衣装を足していた段階の記述・データは削除した。アプリに組み込むときは、`public/avatar/vrm/V_horse_avatar.vrm` を読み込むだけでよい。
+
 ---
 
 ## 1. 目的と範囲
@@ -36,14 +38,12 @@ V_horse(競馬予想VTuber収録アプリ)で使っている Live2D 風アバタ
 | `public/avatar/vrm/V_horse_avatar.vrm` | モデル | **完成版**(衣装焼き込み済み)VRM 1.0、17,196,004 bytes、MD5 `11e6a16e4727990069b2a6515f2f7e22` |
 | `tools/blender_outfit/*.py` | コード | 衣装を生成して VRM に焼き込む Blender スクリプト(使い方は同フォルダの `README.md`) |
 | `src/vrm/VrmStageCanvas.tsx` | コード | 参考実装の描画コンポーネント(未接続) |
-| `design/vrm_textures/*.png` | 素材 | VRoid 時代に衣装へ貼った柄の元画像(現行モデルでは未使用、記録として保管) |
-| (履歴)コミット `7814378` の `public/avatar/vrm/V_horse_avatar.vrm` | モデル | 衣装を焼き込む前の **VRoid 素体**(MD5 `0b51b3949eb7d74dedb36fdff2406eb7`)。ビルドの入力に使う |
+| (履歴)コミット `7814378` の `public/avatar/vrm/V_horse_avatar.vrm` | モデル | 衣装を焼き込む前の VRoid 素体(MD5 `0b51b3949eb7d74dedb36fdff2406eb7`)。**衣装ビルドの入力専用で、アプリでは使わない** |
 | `docs/VRM_3D_AVATAR.md` | 文書 | 組み込み手順の要約 |
 | `docs/VRM_HANDOVER_SPEC.md` | 文書 | 本書 |
 
 リポジトリ外(作者の Mac):
-- `書類/V_horse_avatar.vroid`:VRoid Studio のプロジェクト(衣装を直すときの元データ)
-- `書類/V_horse_textures/`:柄画像、過去版VRM、`hat_and_accessories.js`(旧・実行時生成コードの JS 版。現在は不使用)
+- `書類/V_horse_avatar.vroid`:VRoid Studio のプロジェクト(顔・髪・体を直すときだけ使う。中の衣装は使わない)
 
 ---
 
@@ -144,7 +144,7 @@ VRoid の体テクスチャには、白いタイツと靴下のラインが描�
 
 ## 6. VRM 内の衣装の扱い
 
-- 衣装は通常のメッシュとして VRM に入っているので、**アプリ側で衣装を作るコードは不要**(旧 `src/vrm/jockeyOutfit.ts` は削除した)。
+- 衣装は通常のメッシュとして VRM に入っているので、**アプリ側で衣装を作るコードは不要**。
 - 帽子とゴーグルは 1 つのノード `JockeyHelmet`(頭の骨の子)なので、表示の切り替えは次で行う。
 ```ts
 const hat = vrm.scene.getObjectByName('JockeyHelmet');
@@ -256,10 +256,5 @@ if (hat) hat.visible = showHat;
 | 日付 | 決定 | 理由 |
 |---|---|---|
 | 2026-12-12 | Live2D パーツからの疑似 3D ではなく、VRoid Studio で本格的な 3D モデルを作る | 表情・揺れもの・VTuber 用途の標準形式(VRM)を得るため |
-| 2026-12-12 | ジョッキー帽は既製素材を買わず、コードで生成 | VRoid に帽子プリセットがなく、配色を元絵に正確に合わせられるため |
-| 2026-12-13 | 短い丈・ひじ丈は、別の服に替えずテクスチャの透明化で対応 | 作り込んだ柄を活かせるため |
-| 2026-12-13 | おへそ部分は透明化ではなく肌色の塗りで表現 | 透明化すると服の裏面が見えたため |
-| 2026-12-13 | 手袋・ショートパンツ・フリルは V_horse 側(コード)で追加 | VRoid にプリセットがない/形状を作れないため |
 | 2026-12-13 | アプリへの組み込みは Antigravity 側で実施 | 開発環境を統一するため |
 | 2026-12-14 | 顔・髪・体は VRoid 製のまま、衣装をすべて Blender のコードで作り直して VRM に焼き込む | VRoid のテンプレートでは、たすき・菱形柄・ゴーグル等を設定画どおりに再現できなかったため。焼き込むことで他アプリでも衣装ごと使える |
-| 2026-12-14 | 実行時に衣装を作るコード(`jockeyOutfit.ts`)を廃止 | 衣装が VRM に入ったため |
