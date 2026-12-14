@@ -179,11 +179,28 @@ def boot_grid(side, shoe_bvh, na=72, ne=40):
             row.append((p - C).length if p is not None else 0.0)
         row = smooth_ring(fill_ring(row, valid), 1)
         G.append([C + d_of(a, e_bot + (et - e_bot) * t) * (r + 0.003) for a, et, r in zip(angles, e_top, row)])
-    # flatten the bottom onto the ground and make the sole a little proud
-    for row in G:
-        for k, p in enumerate(row):
-            if p.z < 0.004:
-                row[k] = Vector((p.x, p.y, 0.0))
+    # The old VRoid boot had a raised heel, so its underside climbs toward the back. Square the lower boot off:
+    # in each column, below the widest point (under 9 cm) the wall drops straight down and the underside is a
+    # flat disc just inside the platform sole, so the sole can reach the whole footprint, heel included.
+    ZB = 0.024
+    for col in range(len(G[0])):
+        rows = [G[j][col] for j in range(len(G))]
+        rad = [math.hypot(p.x - C.x, p.y - C.y) for p in rows]
+        low = [j for j in range(len(rows)) if rows[j].z < 0.09]
+        if not low:
+            continue
+        jmax = max(low, key=lambda j: rad[j])
+        if jmax < 2:
+            continue
+        R, zr = rad[jmax], rows[jmax].z
+        d = Vector((rows[jmax].x - C.x, rows[jmax].y - C.y, 0)).normalized()
+        for j in range(jmax):
+            t = j / jmax
+            if t < 0.5:
+                r, z = R * (t / 0.5), ZB
+            else:
+                r, z = R, ZB + (max(zr, ZB) - ZB) * ((t - 0.5) / 0.5)
+            G[j][col] = Vector((C.x + d.x * r, C.y + d.y * r, z))
     return [row + [row[0]] for row in G], C
 
 
