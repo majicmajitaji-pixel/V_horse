@@ -20,6 +20,7 @@ from parts_top import build_top  # noqa: E402
 from parts_lower import build_lower  # noqa: E402
 from parts_limbs import build_limbs  # noqa: E402
 from parts_finish import build_finish  # noqa: E402
+from parts_light import lighten  # noqa: E402
 
 CLOTH_PARTS = ('Tops', 'Bottoms', 'Shoes')
 
@@ -54,10 +55,12 @@ def main(src, out, stage=1):
         build_limbs(refs)
     if stage >= 5:
         build_finish(refs)
+    if stage >= 6 and L.LIGHT:
+        lighten()
     print('REFS', {k: len(v.data.polygons) for k, v in refs.items()})
     L.export_vrm(out)
     print('EXPORTED', out, os.path.getsize(out))
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 5)
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 6)

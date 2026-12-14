@@ -4,6 +4,7 @@ Coordinates: helpers take "glTF/three.js" coordinates (Y up, the model faces +Z)
 Blender (Z up, the model faces -Y), so numbers measured in the web preview can be reused as-is.
 """
 import math
+import os
 
 import bmesh
 import bpy
@@ -26,9 +27,19 @@ def hexlin(h):
     return tuple(_s2l(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))
 
 
+# OUTFIT_LIGHT=0 builds the full-detail model (finer grids, no decimation), e.g. for before/after pictures.
+LIGHT = os.environ.get('OUTFIT_LIGHT', '1') != '0'
+
+
+def res(full, light):
+    """Grid size: the light value for the shipped model, the full one when OUTFIT_LIGHT=0."""
+    return light if LIGHT else full
+
+
 PALETTE = {
     'pink': '#f58fa6', 'pink_dark': '#e06d89', 'pink_shoe': '#ee86a0',
     'white': '#fbf7f8', 'white_shade': '#e9e1e8',
+    'cream': '#fbf5e8', 'cream_dark': '#ddcdb0',
     'green': '#2e9a5a', 'orange': '#f39a5c', 'orange_dark': '#e98546',
     'red': '#e8546e', 'brown': '#7a4a2a', 'brown_dark': '#5a341c',
     'gold': '#e2b04a', 'gold_dark': '#b98a2c',

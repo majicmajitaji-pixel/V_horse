@@ -3,6 +3,7 @@ import math
 
 import bpy
 
+import outfit_lib as L
 from outfit_lib import MeshBuilder, P, parent_to_bone, human_bone, orient_outward
 
 D = math.radians
@@ -33,7 +34,7 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
     def shell(u, v):
         a = u * 2 * math.pi - math.pi
         return shell_pt(v * (theta_max(a) - arch(a)), a)
-    mb.grid(144, 40, shell, lambda uc, vc: 'pink', closed_u=False, **OL)
+    mb.grid(L.res(144, 96), L.res(40, 28), shell, lambda uc, vc: 'pink', closed_u=False, **OL)
 
     # 1b. white centre panel, front edge -> over the top -> back edge
     def meridian(psi, x, s):
@@ -45,7 +46,7 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
         psi = psi_b + (psi_f - psi_b) * v
         w = 0.056 * (0.70 + 0.30 * math.cos(psi))
         return meridian(psi, (u * 2 - 1) * w, 1.006)
-    mb.grid(24, 60, panel, lambda uc, vc: 'white_shade' if abs(uc - 0.5) < 0.022 else 'white', outline=0)
+    mb.grid(L.res(25, 13), L.res(60, 30), panel, lambda uc, vc: 'white_shade' if abs(uc - 0.5) < 0.022 else 'white', outline=0)
 
     # 2. band: orange / green / white stripes around the lower edge
     BAND_A = D(128)  # the strap stops where the back opening starts
@@ -53,7 +54,7 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
     def band(u, v):
         a = (u * 2 - 1) * BAND_A
         return shell_pt(theta_max(a) - 0.30 * (1 - v), a, 1.012)
-    mb.grid(72, 20, band, lambda uc, vc: 'orange' if vc < 0.2 else 'green' if vc < 0.75 else 'white', outline=0)
+    mb.grid(L.res(72, 40), 20, band, lambda uc, vc: 'orange' if vc < 0.2 else 'green' if vc < 0.75 else 'white', outline=0)
 
     # 3. top button (squashed sphere)
     def button(u, v):
@@ -80,7 +81,7 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
         a = math.pi + b
         th = theta_max(a) - 0.050 + 0.026 * v
         return shell_pt(th, a, 1.030)
-    back.grid(30, 3, strap, lambda uc, vc: 'pink_dark' if uc < 0.70 else 'pink', outline=0.0008)
+    back.grid(L.res(30, 20), 3, strap, lambda uc, vc: 'pink_dark' if uc < 0.70 else 'pink', outline=0.0008)
     def tab(u, v):
         b = OPEN_W * (0.30 + 0.30 * u)
         a = math.pi + b
@@ -95,7 +96,7 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
         reach = 0.072 * max(0.0, math.cos(a)) ** 2.4 * v
         # e is a Blender vector: x, -z, y  ->  move along (sin a, 0, cos a) in three.js space
         return e + P(math.sin(a) * reach, -reach * 0.22, math.cos(a) * reach)
-    mb.grid(48, 8, brim, lambda uc, vc: 'pink_dark' if vc > 0.85 else 'pink', outline=0.0012)
+    mb.grid(L.res(48, 36), 8, brim, lambda uc, vc: 'pink_dark' if vc > 0.85 else 'pink', outline=0.0012)
 
     # 5. goggles
     SPAN = D(74)
@@ -121,7 +122,7 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
     def rim_scale(d):
         return 1.052 + 0.020 * math.sin(math.pi * max(0.0, min(1.0, d)))
 
-    NX = 120
+    NX = L.res(120, 72)
     xs = [-math.cos(math.pi * i / NX) for i in range(NX + 1)]  # denser near the rounded ends
     loop = [(x, 1) for x in xs] + [(x, 0) for x in reversed(xs[1:-1])]  # along the top, back along the bottom
 
@@ -138,7 +139,7 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
             mb.add_face([ring(k, d0), ring(k + 1, d0), ring(k + 1, d1), ring(k, d1)], key, outline=0.0012)
 
     # see-through lens inside the rim, with two diagonal highlight streaks
-    NT = 24
+    NT = L.res(24, 8)
     for j in range(NT):
         for i in range(NX):
             x0, x1 = xs[i], xs[i + 1]

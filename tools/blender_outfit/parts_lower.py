@@ -1,4 +1,4 @@
-"""Stage 3: lower body — overskirt (open at the front) + white petticoat frill, white shorts,
+"""Stage 3: lower body — pleated wrap skirt (short front, long left side and back) with white frills, white shorts,
 brown belt with a gold horseshoe buckle, hip card pouch, and thigh skin repaint (socks stay on the body texture).
 Blender coordinates: x = model's left, -y = front, z = up.
 """
@@ -68,64 +68,224 @@ def push_out(p, bvh, clearance):
 
 
 # ------------------------------------------------------------------ shorts
+CROTCH_Z = 0.838   # where the body's cross-section splits into two legs
+
+
+def section(z, side=0, n=96):
+    """Body cross-section at z. side=0: whole body; +1 / -1: that leg only (x * side > 0).
+    Returns centre (x, y) and the radius for n directions (a=0 front, increasing toward +x)."""
+    bm = body_world_bm()
+    res = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-6,
+                                 plane_co=(0, 0, z), plane_no=(0, 0, 1))
+    pts = [v.co.copy() for v in res['geom_cut'] if isinstance(v, bmesh.types.BMVert)]
+    bm.free()
+    pts = [p for p in pts if abs(p.x) < 0.25 and (side == 0 or p.x * side > 0.0)]
+    cx = sum(p.x for p in pts) / len(pts)
+    cy = sum(p.y for p in pts) / len(pts)
+    radii = [0.0] * n
+    for p in pts:
+        a = math.atan2(p.x - cx, -(p.y - cy)) % (2 * math.pi)
+        k = int(round(a / (2 * math.pi) * n)) % n
+        radii[k] = max(radii[k], math.hypot(p.x - cx, p.y - cy))
+    from parts_top import fill_ring, smooth_ring
+    radii = smooth_ring(fill_ring(radii, [r > 0 for r in radii]), 2)
+    return cx, cy, radii
+
+
+def ring_r(radii, a):
+    n = len(radii)
+    k = (a % (2 * math.pi)) / (2 * math.pi) * n
+    i0 = int(k) % n
+    f = k - int(k)
+    return radii[i0] * (1 - f) + radii[(i0 + 1) % n] * f
+
+
 def build_shorts():
-    """Copy of the body between the hem and the belt, puffed out a little; keeps the body's weights."""
+    """Cream shorts built as two leg tubes (not a copy of the body, which hugged the body like underwear).
+    Each tube is a loose ring round its thigh below the crotch; above it, the tube's outer half follows the
+    hips and its inner half closes through the inside of the body (hidden), so the two tubes meet in a
+    centre seam front and back. Below the hem each leg gets a turned-up cuff."""
     body = L.body_object()
-    me = body.data.copy()
-    obj = bpy.data.objects.new('Lower_Shorts', me)
-    bpy.context.scene.collection.objects.link(obj)
-    obj.matrix_world = body.matrix_world.copy()
-    for g in body.vertex_groups:
-        obj.vertex_groups.new(name=g.name)
-    if me.shape_keys:
-        obj.shape_key_clear()
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    for z, keep_above in ((SHORTS_HEM, True), (BELT_TOP + 0.004, False)):
-        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=(0, 0, z), plane_no=(0, 0, 1),
-                               clear_inner=keep_above, clear_outer=not keep_above)
-    kill = [f for f in bm.faces if abs(f.calc_center_median().x) > 0.24]
-    bmesh.ops.delete(bm, geom=kill, context='FACES')
-    bm.normal_update()
-    for v in bm.verts:
-        v.co += v.normal * 0.0070
-    # round off the crotch so the shorts read as fabric, not body
-    crotch = [v for v in bm.verts if abs(v.co.x) < 0.06 and v.co.z < 0.93]
-    for _ in range(12):
-        bmesh.ops.smooth_vert(bm, verts=crotch, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    bm.normal_update()
-    for v in crotch:
-        v.co += v.normal * 0.003
-    # never sink into the body
     body_bvh = bvh_of(body)
-    for v in bm.verts:
-        v.co = push_out(v.co, body_bvh, 0.005)
-    # hem cuff: extrude the bottom boundary down and outward
-    hem_edges = [e for e in bm.edges if e.is_boundary and all(v.co.z < SHORTS_HEM + 0.01 for v in e.verts)]
-    ret = bmesh.ops.extrude_edge_only(bm, edges=hem_edges)
-    new_verts = [v for v in ret['geom'] if isinstance(v, bmesh.types.BMVert)]
-    for v in new_verts:
-        side = 1 if v.co.x > 0 else -1
-        leg_axis = Vector((side * 0.077, 0.0, v.co.z))
-        out = (v.co - leg_axis)
-        out.z = 0
-        out.normalize()
-        v.co += out * 0.007 + Vector((0, 0, -0.010))
+    top = BELT_TOP + 0.004
+    NT = 72
+    zs = []
+    for k in range(25):                                  # dense around the crotch
+        t = k / 24
+        zs.append(SHORTS_HEM + (top - SHORTS_HEM) * (t ** 1.35))
+    sec_cache = {}
+
+    def sec(z, side):
+        key = (round(z, 4), side)
+        if key not in sec_cache:
+            sec_cache[key] = section(z, side)
+        return sec_cache[key]
+    legs = []
+    for side in (1, -1):
+        G = []
+        for z in zs:
+            row = []
+            zl = min(z, CROTCH_Z - 0.006)
+            lx, ly, lr = sec(zl, side)
+            zp = max(z, CROTCH_Z + 0.026)
+            px, py, pr = sec(zp, 0)
+            w = min(1.0, max(0.0, (z - CROTCH_Z) / 0.026))
+            w = w * w * (3 - 2 * w)                      # 0 = thigh ring, 1 = half hips + hidden inner closure
+            # the inner half closes earlier, a little below the body's crotch, so fabric (a gusset with a
+            # centre seam) covers the crotch instead of leaving the body visible between the legs
+            w_in = min(1.0, max(0.0, (z - (CROTCH_Z - 0.016)) / 0.016))
+            w_in = w_in * w_in * (3 - 2 * w_in)
+            tt = min(1.0, max(0.0, (CROTCH_Z - z) / (CROTCH_Z - SHORTS_HEM)))
+            for i in range(NT):
+                t = i / NT
+                # thigh ring: t=0 front, 0.25 outer side, 0.5 back, 0.75 inner side
+                th = 2 * math.pi * t
+                d = Vector((side * math.sin(th), -math.cos(th), 0))
+                a_leg = math.atan2(d.x, -d.y) % (2 * math.pi)
+                inner = max(0.0, -d.x * side)
+                ease = (0.005 + 0.011 * tt * tt * (3 - 2 * tt)) * (1 - 0.75 * inner)
+                p_leg = Vector((lx, ly, z)) + d * (ring_r(lr, a_leg) + ease)
+                # hips: outer half of the hip ring for t in [0, 0.5], straight inner closure for t in [0.5, 1]
+                if t <= 0.5:
+                    a = (side * 2 * math.pi * t) % (2 * math.pi)
+                    dd = Vector((math.sin(a), -math.cos(a), 0))
+                    p_hip = Vector((px, py, z)) + dd * (ring_r(pr, a) + 0.006)
+                    if t in (0.0, 0.5):
+                        p_hip.x = side * 0.0004
+                else:
+                    f = (t - 0.5) / 0.5
+                    back = Vector((px, py, z)) + Vector((0, 1, 0)) * (ring_r(pr, math.pi) + 0.006)
+                    front = Vector((px, py, z)) + Vector((0, -1, 0)) * (ring_r(pr, 0.0) + 0.006)
+                    p_hip = back.lerp(front, f)
+                    p_hip.x = side * 0.0004
+                s_in = max(0.0, -math.sin(2 * math.pi * t))   # 1 on the inner side, 0 front / back / outer
+                s_c = abs(math.cos(2 * math.pi * t)) ** 6        # front and back centre lines
+                wp = w + (max(w, w_in) - w) * min(1.0, max(s_in * 1.6, s_c))
+                p = p_leg.lerp(p_hip, wp)
+                hidden = wp * (1.0 if t > 0.5 else 0.0)
+                if hidden < 0.5:
+                    p = push_out(p, body_bvh, 0.004)
+                row.append(p)
+            row.append(row[0])
+            G.append(row)
+        if side == -1:
+            G = [list(reversed(r)) for r in G]               # mirror: keep the faces facing out
+        legs.append(G)
+
+    me = bpy.data.meshes.new('Lower_Shorts')
+    bm = bmesh.new()
+    for G in legs:
+        R, C = len(G), len(G[0])
+        vs = [[bm.verts.new(G[j][i]) for i in range(C)] for j in range(R)]
+        for j in range(R - 1):
+            for i in range(C - 1):
+                bm.faces.new((vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]))
+        # turned-up cuff below the hem: out, straight band down, small lip back in
+        prev = vs[0]
+        for step_out, step_down in ((0.0050, -0.001), (0.0010, 0.017), (-0.0035, 0.0015)):
+            ring = []
+            for v in prev:
+                c = Vector((sum(q.co.x for q in vs[0]) / C, sum(q.co.y for q in vs[0]) / C, v.co.z))
+                o = (v.co - c)
+                o.z = 0
+                o.normalize()
+                inner = max(0.0, -o.x * (1 if c.x > 0 else -1))
+                ring.append(bm.verts.new(v.co + o * step_out * (1 - 0.85 * inner) + Vector((0, 0, -step_down))))
+            for i in range(C - 1):
+                bm.faces.new((ring[i], ring[i + 1], prev[i + 1], prev[i]))
+            prev = ring
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
     bm.to_mesh(me)
     bm.free()
-    me.materials.clear()
-    me.materials.append(L.mtoon('white', outline=0.0012))
+    obj = bpy.data.objects.new('Lower_Shorts', me)
+    bpy.context.scene.collection.objects.link(obj)
+    cream = L.mtoon('cream', outline=0.0012)
+    # warm shade for the cream cloth (the shared rule would pull it toward lavender)
+    cream.vrm_addon_extension.mtoon1.extensions.vrmc_materials_mtoon.shade_color_factor = tuple(
+        c * f for c, f in zip(L.hexlin('#fbf5e8'), (0.86, 0.80, 0.74)))
+    me.materials.append(cream)
     for p in me.polygons:
-        p.material_index = 0
         p.use_smooth = True
-    obj.parent = L.armature()
-    am = obj.modifiers.new('Armature', 'ARMATURE')
-    am.object = L.armature()
+    # face out: majority vote per leg against the leg centre
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    score = 0.0
+    for f in bm.faces:
+        c = f.calc_center_median()
+        ref = Vector((0.077 if c.x > 0 else -0.077, 0.004, c.z))
+        if c.z < CROTCH_Z:
+            score += f.normal.dot((c - ref).normalized())
+    if score < 0:
+        for f in bm.faces:
+            f.normal_flip()
+    bm.to_mesh(me)
+    bm.free()
+    # weights from the body; each leg keeps only its own leg bones below the crotch
+    L.skin_from(obj, body, 0.1)
+    other = {1: '_R_', -1: '_L_'}
+    for v in me.vertices:
+        if v.co.z > CROTCH_Z + 0.01:
+            continue
+        side = 1 if v.co.x > 0 else -1
+        bad = [g for g in v.groups if other[side] in obj.vertex_groups[g.group].name
+               and ('Leg' in obj.vertex_groups[g.group].name or 'Foot' in obj.vertex_groups[g.group].name)]
+        lost = sum(g.weight for g in bad)
+        if lost <= 0:
+            continue
+        for g in bad:
+            obj.vertex_groups[g.group].remove([v.index])
+        keep = [g for g in v.groups if g.weight > 0]
+        tot = sum(g.weight for g in keep)
+        if tot > 0:
+            for g in keep:
+                obj.vertex_groups[g.group].add([v.index], g.weight / tot, 'REPLACE')
     return obj
 
 
-# ------------------------------------------------------------------ belt + horseshoe buckle
+def build_shorts_seams(shorts):
+    """Darker cream seam lines laid on the shorts: centre seam down to the crotch, the J-shaped fly
+    stitching, slant front pockets and the side seams. Projected from the front / side onto the shorts."""
+    sb = bvh_of(shorts)
+    mb = L.MeshBuilder('Lower_ShortsSeams')
+
+    def lay(path, direction, width=0.0013, lift=0.0007):
+        pts = []
+        for p in path:
+            hit = sb.ray_cast(p - direction * 0.25, direction, 0.5)
+            if hit[0] is not None:
+                pts.append((hit[0], hit[1]))
+            else:
+                pts.append(None)
+        for (a, b) in zip(pts, pts[1:]):
+            if a is None or b is None:
+                continue
+            (pa, na), (pb, nb) = a, b
+            t = (pb - pa)
+            if t.length < 1e-6:
+                continue
+            side = t.cross(na).normalized() * (width / 2)
+            sideb = t.cross(nb).normalized() * (width / 2)
+            mb.add_face([pa - side + na * lift, pb - sideb + nb * lift, pb + sideb + nb * lift, pa + side + na * lift],
+                        'cream_dark', outline=0)
+
+    front = Vector((0, 1, 0))
+    N = 40
+    lay([Vector((0.0, 0, 0.995 - (0.995 - 0.858) * i / N)) for i in range(N + 1)], front, width=0.0022)  # centre seam
+    lay([Vector((0.016 * math.sin(math.pi / 2 * min(1, (0.995 - z) / 0.070)) if z > 0.925 else
+                 0.016 * (z - 0.905) / 0.020 if z > 0.905 else 0.0, 0, z))
+         for z in [0.995 - 0.090 * i / N for i in range(N + 1)]], front)                          # fly (J)
+    for sgn in (-1, 1):
+        lay([Vector((sgn * (0.070 + 0.048 * (i / N) ** 1.3), 0, 0.995 - 0.070 * (i / N))) for i in range(N + 1)], front)
+        lay([Vector((sgn * 0.30, 0.012, 0.995 - (0.995 - SHORTS_HEM - 0.002) * i / N)) for i in range(N + 1)],
+            Vector((-sgn, 0, 0)))                                                                # side seam
+    obj = mb.build()
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    L.skin_from(obj, shorts, 0.05)
+    return obj
+
+
 def build_belt(ws):
     zc = (BELT_BOT + BELT_TOP) / 2
     cx, cy, radii = contour(zc)
@@ -152,23 +312,26 @@ def build_belt(ws):
     # horseshoe buckle (gold U, opening upward) with nail holes, centred on the front of the belt
     front = ring_point(cx, cy, radii, 0.0, 0.017, zc)
     mb = L.MeshBuilder('Lower_Buckle')
-    R, w, t = 0.0185, 0.0085, 0.0055
+    R, w, t = 0.0155, 0.0075, 0.0055
     A0, A1 = math.radians(-125), math.radians(125)   # angle 0 = bottom of the U
 
     def shoe(u, v):
         a = A0 + (A1 - A0) * u
         th = v * 2 * math.pi
         r = R + (w / 2) * math.cos(th)
-        return front + Vector((r * math.sin(a), -t / 2 * math.sin(th) - 0.002, -r * math.cos(a) + 0.003))
-    mb.grid(40, 10, shoe, lambda uc, vc: 'gold', outline=0.0006)
+        zl = -r * math.cos(a) + 0.003
+        lean = 0.009 * max(0.0, -zl) / R          # lower half leans out with the skirt below the belt
+        return front + Vector((r * math.sin(a), -t / 2 * math.sin(th) - 0.002 - lean, zl))
+    mb.grid(L.res(40, 28), L.res(10, 8), shoe, lambda uc, vc: 'gold', outline=0.0006)
     for k in range(6):
         a = A0 + (A1 - A0) * (0.12 + 0.76 * k / 5)
 
         def hole(u, v, a=a):
             th, ph = u * 2 * math.pi, v * math.pi / 2
             r = 0.0016
-            return front + Vector((R * math.sin(a) + r * math.sin(ph) * math.cos(th), -t - 0.0022 - r * 0.4 * math.cos(ph),
-                                   -R * math.cos(a) + 0.003 + r * math.sin(ph) * math.sin(th)))
+            zl = -R * math.cos(a) + 0.003 + r * math.sin(ph) * math.sin(th)
+            lean = 0.009 * max(0.0, -zl) / R
+            return front + Vector((R * math.sin(a) + r * math.sin(ph) * math.cos(th), -t - 0.0022 - r * 0.4 * math.cos(ph) - lean, zl))
         mb.grid(8, 3, hole, lambda uc, vc: 'gold_dark', outline=0)
     buckle = mb.build()
     bm = bmesh.new()
@@ -188,26 +351,60 @@ def skirt_open(a, v, half_top, half_bot):
     return d < half
 
 
-def skirt_grid(body_bvh, cx, cy, radii, hem_len, flare, extra, half_top, half_bot, na=180, nv=22, pleats=26, pleat_amp=0.05, v0=0.0, clear=0.012):
-    """Columns run round the skirt from one opening edge to the other (through the back)."""
-    G = []
+# ------------------------------------------------------------------ skirt (rebuilt to the character sheet)
+# A pleated wrap skirt, short in front and long at the model's left side and the back.
+# Angles: a = 0 front, pi/2 the model's left (+x, the pouch side), pi back, 3pi/2 the model's right.
+# The columns start at the front edge of the long panel (a little to the model's left of the buckle),
+# run round through the left side, the back and the right side, and end in front, where the short
+# front part laps over the start of the long panel. The long panel's front edge runs diagonally down
+# and out toward the side, so the shorts show between the short front hem and that edge, as on the sheet.
+WRAP_A0 = math.radians(16)     # long panel's front edge at the waist
+WRAP_DA = math.radians(36)     # ... moved this much toward the side at the hem
+WRAP_OVER = math.radians(10)   # the short front part laps this far over the long panel
+SKIRT_PLEATS = 28
+HEM_KEYS = [  # (angle, hem length): long panel at the left side, a little shorter at the back, short in front
+    (WRAP_A0, 0.215), (math.radians(90), 0.235), (math.radians(180), 0.205),
+    (math.radians(270), 0.140), (math.radians(345), 0.100), (2 * math.pi + WRAP_A0 + WRAP_OVER, 0.096)]
+
+
+def hem_length(a):
+    """Hem length for an unwrapped angle a in [WRAP_A0, 2pi + WRAP_A0 + WRAP_OVER] (smooth steps between keys)."""
+    for (a0, l0), (a1, l1) in zip(HEM_KEYS, HEM_KEYS[1:]):
+        if a <= a1:
+            t = min(1.0, max(0.0, (a - a0) / (a1 - a0)))
+            return l0 + (l1 - l0) * t * t * (3 - 2 * t)
+    return HEM_KEYS[-1][1]
+
+
+def skirt_grid(body_bvh, cx, cy, radii, na=168, nv=16, extra=0.013, flare=0.105, pleat_amp=0.05, clear=0.012):
+    """G[row][col], row 0 = hem, last row = waist. Also returns the hem length of every column."""
+    G, lens = [], []
+    a_end = 2 * math.pi + WRAP_A0 + WRAP_OVER
     for j in range(nv + 1):
-        v = v0 + (1 - v0) * j / nv
-        half = half_top + (half_bot - half_top) * v
+        v = j / nv
+        a_start = WRAP_A0 + WRAP_DA * v ** 0.9
         row = []
         for i in range(na + 1):
-            a = half + (2 * math.pi - 2 * half) * i / na
-            back = 0.5 - 0.5 * math.cos(a)  # 0 front, 1 back
-            L_ = hem_len * (0.84 + 0.24 * back ** 1.5)
+            u = i / na
+            a = a_start + (a_end - a_start) * u
+            L_ = hem_length(a)
+            if j == nv:
+                lens.append(L_)
             z = SKIRT_TOP - L_ * v
-            tri = abs(((a / (2 * math.pi) * pleats) % 1) - 0.5) * 2  # 0..1 zigzag
-            r_extra = extra + flare * v ** 1.15 * (1 + pleat_amp * 6 * (tri - 0.5) * min(1.0, v * 3))
-            p = ring_point(cx, cy, radii, a, r_extra, z)
-            p = push_out(p, body_bvh, clear + 0.010 * v)
+            tri = abs(((a / (2 * math.pi) * SKIRT_PLEATS) % 1) - 0.5) * 2  # 0..1 zigzag
+            r_extra = extra + flare * (L_ / 0.22) * v ** 1.15 * (1 + pleat_amp * 6 * (tri - 0.5) * min(1.0, v * 3))
+            # the short front end lies on top of the long panel where they overlap
+            r_extra += 0.0045 * min(1.0, max(0.0, (a - (2 * math.pi + WRAP_A0 - math.radians(6))) / math.radians(6)))
+            # under the belt the waist is tucked in, so belt and buckle sit on top of it
+            k = min(1.0, max(0.0, (BELT_BOT + 0.002 - z) / 0.014))
+            k = k * k * (3 - 2 * k)
+            r_extra = 0.005 + (r_extra - 0.005) * k
+            p = ring_point(cx, cy, radii, a % (2 * math.pi), r_extra, z)
+            p = push_out(p, body_bvh, 0.004 + (clear - 0.004) * k + 0.010 * v)
             row.append(p)
         G.append(row)
-    G.reverse()  # row 0 = hem, last row = waist (texture V = 1 at the waist)
-    return G
+    G.reverse()
+    return G, lens
 
 
 def pleat_shading(rgb, x, y, V, cx, cy, pleats):
@@ -219,132 +416,98 @@ def pleat_shading(rgb, x, y, V, cx, cy, pleats):
     return rgb
 
 
-SKIRT_C = [0.0, 0.0]  # contour centre, filled in by build_skirt
+def frill(name, hem, cx, cy, length, top_lift, inset, weight=None, wl=0.034, amp=0.0110, flare=0.016):
+    """Gathered white frill hanging from a hem polyline (resampled evenly so the gathers keep one size)."""
+    # follow the hem without its pleat zigzag (average over about one pleat), so the gathers read cleanly
+    W_ = 4
+    pts = []
+    for i in range(len(hem)):
+        win = hem[max(0, i - W_):min(len(hem), i + W_ + 1)]
+        c = sum(win, Vector((0, 0, 0))) / len(win)
+        outer = max(win, key=lambda q: (q.x - cx) ** 2 + (q.y - cy) ** 2)
+        r_out = math.hypot(outer.x - cx, outer.y - cy)
+        d = Vector((c.x - cx, c.y - cy, 0)).normalized()
+        pts.append(Vector((cx, cy, c.z)) + d * (r_out - 0.002))
+    seg = [(pts[i + 1] - pts[i]).length for i in range(len(pts) - 1)]
+    total = sum(seg)
+    n = max(8, int(total / (wl / 8)))
+    cum = [0.0]
+    for d in seg:
+        cum.append(cum[-1] + d)
+    samples, wts, k = [], [], 0
+    for m in range(n + 1):
+        s = total * m / n
+        while k < len(seg) - 1 and cum[k + 1] < s:
+            k += 1
+        f = (s - cum[k]) / max(1e-9, seg[k])
+        samples.append(pts[k].lerp(pts[k + 1], f))
+        wts.append(1.0 if weight is None else weight[k] * (1 - f) + weight[k + 1] * f)
+    mb = L.MeshBuilder(name)
+    ROWS = 3
 
-
-def skirt_pattern(x, y, z, U, V):
-    # V: 0 hem .. 1 waist;  U: 0 / 1 = the two front opening edges
-    rgb = np.broadcast_to(COL['pink'], x.shape + (3,)).copy()
-    rgb = paint(rgb, (V > 0.105) & (V < 0.165), COL['orange'])
-    rgb = paint(rgb, (V > 0.185) & (V < 0.215), COL['white'])
-    rgb = paint(rgb, V < 0.045, COL['white'])
-    edge = np.minimum(U, 1 - U)
-    rgb = paint(rgb, (edge < 0.030) & (edge > 0.018), COL['orange'])
-    rgb = paint(rgb, edge < 0.012, COL['white'])
-    rgb = paint(rgb, V > 0.96, COL['pink_dark'])
-    rgb = paint(rgb, stitches(U * 1.3, V - 0.075), hexrgb('#e2c6cf'))
-    rgb = pleat_shading(rgb, x, y, V, SKIRT_C[0], SKIRT_C[1], 26)
-    return rgb
+    def fp(m, r):
+        s_ = r / ROWS
+        p = samples[m]
+        radial = Vector((p.x - cx, p.y - cy, 0)).normalized()
+        g = math.sin(2 * math.pi * (total * m / n) / wl)
+        L_ = length * wts[m]
+        # gathered at the top, opening into soft round waves at the bottom edge
+        open_ = s_ ** 0.8
+        return (p + radial * (-inset + flare * open_ + amp * g * open_)
+                + Vector((0, 0, top_lift - (top_lift + L_) * s_ - 0.0030 * (1 - g) * s_ * s_)))
+    for m in range(n):
+        if wts[m] < 0.05 and wts[m + 1] < 0.05:
+            continue
+        for r in range(ROWS):
+            mb.add_face([fp(m, r), fp(m + 1, r), fp(m + 1, r + 1), fp(m, r + 1)], 'white', outline=0.0004)
+    obj = mb.build()
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    L.orient_outward(obj, Vector((cx, cy, 0.95)))
+    return obj
 
 
 def build_skirt(refs, body_bvh):
     cx, cy, radii = contour(SKIRT_TOP)
-    SKIRT_C[0], SKIRT_C[1] = cx, cy
-    made = []
-    # outer skirt
-    G = skirt_grid(body_bvh, cx, cy, radii, hem_len=0.205, flare=0.110, extra=0.014,
-                   half_top=math.radians(10), half_bot=math.radians(42))
-    _, img = grid_texture(G, 1024, 256, skirt_pattern, 'Lower_Skirt')
+    G, lens = skirt_grid(body_bvh, cx, cy, radii)
+    # arc length of the skirt round the hem (texture U -> metres) for even trims
+    hem = G[0]
+    circ = sum((hem[i + 1] - hem[i]).length for i in range(len(hem) - 1))
+    waist = G[-1]
+    circ_w = sum((waist[i + 1] - waist[i]).length for i in range(len(waist) - 1))
+    col_u = np.linspace(0, 1, len(lens))
+    lens_a = np.array(lens)
+
+    def pattern(x, y, z, U, V):
+        rgb = np.broadcast_to(COL['pink'], x.shape + (3,)).copy()
+        d = V * np.interp(U, col_u, lens_a)              # metres above the hem
+        rgb = paint(rgb, (d > 0.009) & (d < 0.021), COL['orange'])
+        rgb = paint(rgb, (d > 0.025) & (d < 0.0285), COL['white'])
+        rgb = paint(rgb, d < 0.0045, COL['white'])
+        # long panel's diagonal front edge: white piping and an orange band, as along the hem
+        e = U * (circ_w + (circ - circ_w) * (1 - V))       # metres from that edge
+        rgb = paint(rgb, (e > 0.007) & (e < 0.018), COL['orange'])
+        rgb = paint(rgb, e < 0.0040, COL['white'])
+        e2 = (1 - U) * (circ_w + (circ - circ_w) * (1 - V))
+        rgb = paint(rgb, e2 < 0.0035, COL['white'])
+        rgb = paint(rgb, V > 0.965, COL['pink_dark'])
+        rgb = paint(rgb, stitches(U * circ, d - 0.0325), hexrgb('#e2c6cf'))
+        rgb = pleat_shading(rgb, x, y, V, cx, cy, SKIRT_PLEATS)
+        return rgb
+    _, img = grid_texture(G, 2048, 256, pattern, 'Lower_Skirt')
     sk = grid_object('Lower_Skirt', G, False, textured_material('Outfit_Skirt', img, outline=0.0012))
     L.orient_outward(sk, Vector((cx, cy, 0.95)))
-    made.append(sk)
-    # white petticoat: a little shorter in front opening, longer at the hem, ruffled
-    PG = skirt_grid(body_bvh, cx, cy, radii, hem_len=0.226, flare=0.094, extra=0.006,
-                    half_top=math.radians(10), half_bot=math.radians(40.5), pleats=60, pleat_amp=0.05, v0=0.40, clear=0.006)
-    for j, row in enumerate(PG):
-        v = 1 - j / (len(PG) - 1)  # 1 at hem
-        if v > 0.75:
-            for i, p in enumerate(row):
-                wave = math.sin(i * 2 * math.pi / 6)
-                row[i] = p + Vector((0, 0, -0.006 * wave * (v - 0.75) * 4))
-
-    def pet_pattern(x, y, z, U, V):
-        rgb = np.broadcast_to(COL['white'], x.shape + (3,)).copy()
-        rgb = paint(rgb, V < 0.05, np.array([0xe9, 0xe1, 0xe8]) / 255)
-        # lace: rows of small eyelets just above the ruffled hem
-        fu, fv = (U * 220) % 1 - 0.5, (V * 60) % 1 - 0.5
-        lace = (V > 0.05) & (V < 0.20) & (fu ** 2 + fv ** 2 < 0.09)
-        rgb = paint(rgb, lace, hexrgb('#e4d8e3'))
-        return rgb
-    _, pimg = grid_texture(PG, 512, 128, pet_pattern, 'Lower_Petticoat')
-    pt = grid_object('Lower_Petticoat', PG, False, textured_material('Outfit_Petticoat', pimg, outline=0.0))
-    L.orient_outward(pt, Vector((cx, cy, 0.95)))
-    made.append(pt)
-    made.append(edge_ruffles(G, cx, cy))
-    made += upper_tier(body_bvh, cx, cy, radii)
+    made = [sk]
+    # white frills under the hem: one all round, a second, lower one under the short front part
+    short_w = [min(1.0, max(0.0, (0.165 - l_) / 0.05)) for l_ in lens]
+    made.append(frill('Lower_SkirtFrill', hem, cx, cy, length=0.022, top_lift=0.007, inset=0.004))
+    hem2 = [p + Vector((0, 0, -0.012)) for p in hem]
+    made.append(frill('Lower_SkirtFrill2', hem2, cx, cy, length=0.024, top_lift=0.004, inset=-0.004,
+                      weight=short_w, wl=0.040, amp=0.013, flare=0.020))
     for o in made:
         L.skin_from(o, refs['Bottoms'], 0.15, smooth=10)
         drop_leg_weights(o)
     return made
-
-
-TIER1_FRAC = 0.56  # the upper tier is this fraction of the lower tier's length
-
-
-def upper_tier(body_bvh, cx, cy, radii, L2=0.205, flare2=0.110, extra2=0.014):
-    """Short upper tier over the main skirt (pink, orange + white trim) with a white ruffle under its hem."""
-    f = TIER1_FRAC
-    G = skirt_grid(body_bvh, cx, cy, radii, hem_len=L2 * f, flare=flare2 * f ** 1.15 + 0.016, extra=extra2 + 0.007,
-                   half_top=math.radians(11), half_bot=math.radians(33), pleats=20, pleat_amp=0.04, clear=0.020)
-
-    def pattern(x, y, z, U, V):
-        rgb = np.broadcast_to(COL['pink'], x.shape + (3,)).copy()
-        rgb = paint(rgb, (V > 0.10) & (V < 0.20), COL['orange'])
-        rgb = paint(rgb, (V > 0.23) & (V < 0.27), COL['white'])
-        rgb = paint(rgb, V < 0.05, COL['white'])
-        edge = np.minimum(U, 1 - U)
-        rgb = paint(rgb, (edge < 0.034) & (edge > 0.020), COL['orange'])
-        rgb = paint(rgb, edge < 0.013, COL['white'])
-        rgb = paint(rgb, V > 0.95, COL['pink_dark'])
-        rgb = paint(rgb, stitches(U * 1.2, V - 0.075), hexrgb('#e2c6cf'))
-        rgb = pleat_shading(rgb, x, y, V, cx, cy, 20)
-        return rgb
-    _, img = grid_texture(G, 1024, 192, pattern, 'Lower_SkirtUpper')
-    tier = grid_object('Lower_SkirtUpper', G, False, textured_material('Outfit_SkirtUpper', img, outline=0.0012))
-    L.orient_outward(tier, Vector((cx, cy, 0.97)))
-
-    # white ruffle hanging just below the upper tier's hem
-    hem = G[0]
-    mb = L.MeshBuilder('Lower_SkirtUpperRuffle')
-    n = len(hem) - 1
-    for i in range(n):
-        def pt(k, s):
-            p = hem[k]
-            radial = Vector((p.x - cx, p.y - cy, 0)).normalized()
-            wave = math.sin(k * 2 * math.pi / 5)
-            return p + radial * (-0.003 + 0.007 * s + 0.003 * wave * s) + Vector((0, 0, -0.024 * s + 0.004 * wave * s))
-        for s0, s1 in ((0.0, 0.5), (0.5, 1.0)):
-            mb.add_face([pt(i, s0), pt(i + 1, s0), pt(i + 1, s1), pt(i, s1)], 'white', outline=0.0)
-    ruffle = mb.build()
-    for p in ruffle.data.polygons:
-        p.use_smooth = True
-    return [tier, ruffle]
-
-
-def edge_ruffles(G, cx, cy, width=0.026, n_wave=9):
-    """White ruffle cascading down both front edges of the overskirt, peeking out from under it."""
-    mb = L.MeshBuilder('Lower_EdgeRuffle')
-    rows = len(G)
-    for col, sgn in ((0, 1), (len(G[0]) - 1, -1)):
-        nb = (len(G[0]) - 1) if col == 0 else 0
-        path = [G[j][col] for j in range(rows)]  # row 0 = hem, last = waist
-        NV = 30
-        for k in range(NV):
-            def pt(t, s):
-                f = t * (rows - 1)
-                j = min(rows - 2, int(f))
-                p = path[j].lerp(path[j + 1], f - j)
-                radial = Vector((p.x - cx, p.y - cy, 0)).normalized()
-                tangent = Vector((radial.y, -radial.x, 0)) * sgn  # toward the opening
-                wave = math.sin(t * n_wave * 2 * math.pi)
-                return p + tangent * (s * width * (0.55 + 0.45 * (1 - t))) - radial * (0.004 - 0.006 * s * wave) + Vector((0, 0, -0.004 * s))
-            t0, t1 = k / NV * 0.86, (k + 1) / NV * 0.86  # stop below the belt
-            for s0, s1 in ((0.0, 0.5), (0.5, 1.0)):
-                mb.add_face([pt(t0, s0), pt(t1, s0), pt(t1, s1), pt(t0, s1)], 'white', outline=0.0)
-    obj = mb.build()
-    for p in obj.data.polygons:
-        p.use_smooth = True
-    return obj
 
 
 def drop_leg_weights(obj):
@@ -483,7 +646,8 @@ def build_lower(refs):
     body_bvh = bvh_of(L.body_object())
     from parts_top import weight_source
     ws = weight_source(refs)
-    made = [build_shorts()]
+    shorts = build_shorts()
+    made = [shorts, build_shorts_seams(shorts)]
     made += build_belt(ws)
     made += build_skirt(refs, body_bvh)
     made.append(build_pouch())

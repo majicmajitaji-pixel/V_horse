@@ -31,7 +31,7 @@ def build_earrings():
             a, b = u * 2 * math.pi, v * 2 * math.pi
             r = 0.0032 + 0.0010 * math.cos(b)
             return c + Vector((0.0010 * math.sin(b), r * math.cos(a), r * math.sin(a)))
-        mb.grid(16, 6, torus, lambda uc, vc: 'gold', outline=0)
+        mb.grid(L.res(16, 10), L.res(6, 4), torus, lambda uc, vc: 'gold', outline=0)
 
         def chain(u, v, c=top):
             a = u * 2 * math.pi
@@ -39,17 +39,17 @@ def build_earrings():
         mb.grid(6, 2, chain, lambda uc, vc: 'gold', outline=0)
         c1 = top + Vector((0, 0, -0.0105))
         flower = lambda th: 0.62 + 0.38 * abs(math.cos(2.5 * th + math.pi / 2)) ** 0.7
-        mb.grid(40, 10, puffy(c1, 0.0060, 0.0015, flower), lambda uc, vc: 'flower', outline=0.0004, color='#f2a43c')
-        mb.grid(12, 8, puffy(c1 - n * 0.0012, 0.0019, 0.0010, lambda th: 1.0), lambda uc, vc: 'flower_core',
+        mb.grid(L.res(40, 30), L.res(10, 6), puffy(c1, 0.0060, 0.0015, flower), lambda uc, vc: 'flower', outline=0.0004, color='#f2a43c')
+        mb.grid(L.res(12, 8), L.res(8, 4), puffy(c1 - n * 0.0012, 0.0019, 0.0010, lambda th: 1.0), lambda uc, vc: 'flower_core',
                 outline=0, color='#d8742a')
-        mb.grid(8, 6, puffy(c1 + Vector((0, 0, -0.0068)), 0.0010, 0.0010, lambda th: 1.0), lambda uc, vc: 'gold', outline=0)
+        mb.grid(L.res(8, 6), L.res(6, 4), puffy(c1 + Vector((0, 0, -0.0068)), 0.0010, 0.0010, lambda th: 1.0), lambda uc, vc: 'gold', outline=0)
 
         c2 = c1 + Vector((0, 0, -0.0145))
         p = 3.2
         def tile(th):   # rounded square standing on a corner
             t = th - math.pi / 4
             return 1.0 / (abs(math.cos(t)) ** p + abs(math.sin(t)) ** p) ** (1 / p) * 0.80
-        mb.grid(48, 10, puffy(c2, 0.0078, 0.0014, tile), lambda uc, vc: 'pearl', outline=0.0004)
+        mb.grid(L.res(48, 32), L.res(10, 6), puffy(c2, 0.0078, 0.0014, tile), lambda uc, vc: 'pearl', outline=0.0004)
     obj = mb.build()
     bm = bmesh.new()
     bm.from_mesh(obj.data)
