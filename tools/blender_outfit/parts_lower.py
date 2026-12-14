@@ -11,7 +11,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 import outfit_lib as L
-from parts_top import (COL, band, bvh_of, grid_object, grid_texture, paint, textured_material)
+from parts_top import (COL, band, bvh_of, grid_object, grid_texture, hexrgb, paint, shade_band, stitches, textured_material)
 
 BELT_BOT, BELT_TOP = 1.000, 1.034
 SKIRT_TOP = 1.012
@@ -210,6 +210,18 @@ def skirt_grid(body_bvh, cx, cy, radii, hem_len, flare, extra, half_top, half_bo
     return G
 
 
+def pleat_shading(rgb, x, y, V, cx, cy, pleats):
+    """Baked pleat shading: dark folds in the valleys, opening up toward the hem."""
+    a = np.arctan2(x - cx, -(y - cy)) % (2 * np.pi)
+    tri = np.abs(((a / (2 * np.pi) * pleats) % 1) - 0.5) * 2      # 1 = outer fold, 0 = inner fold
+    depth = np.clip((1 - V) * 3, 0, 1)
+    rgb = shade_band(rgb, depth * (0.10 * (1 - tri) + 0.20 * np.exp(-(tri / 0.07) ** 2)))
+    return rgb
+
+
+SKIRT_C = [0.0, 0.0]  # contour centre, filled in by build_skirt
+
+
 def skirt_pattern(x, y, z, U, V):
     # V: 0 hem .. 1 waist;  U: 0 / 1 = the two front opening edges
     rgb = np.broadcast_to(COL['pink'], x.shape + (3,)).copy()
@@ -220,11 +232,14 @@ def skirt_pattern(x, y, z, U, V):
     rgb = paint(rgb, (edge < 0.030) & (edge > 0.018), COL['orange'])
     rgb = paint(rgb, edge < 0.012, COL['white'])
     rgb = paint(rgb, V > 0.96, COL['pink_dark'])
+    rgb = paint(rgb, stitches(U * 1.3, V - 0.075), hexrgb('#e2c6cf'))
+    rgb = pleat_shading(rgb, x, y, V, SKIRT_C[0], SKIRT_C[1], 26)
     return rgb
 
 
 def build_skirt(refs, body_bvh):
     cx, cy, radii = contour(SKIRT_TOP)
+    SKIRT_C[0], SKIRT_C[1] = cx, cy
     made = []
     # outer skirt
     G = skirt_grid(body_bvh, cx, cy, radii, hem_len=0.205, flare=0.110, extra=0.014,
@@ -245,7 +260,12 @@ def build_skirt(refs, body_bvh):
 
     def pet_pattern(x, y, z, U, V):
         rgb = np.broadcast_to(COL['white'], x.shape + (3,)).copy()
-        return paint(rgb, V < 0.05, np.array([0xe9, 0xe1, 0xe8]) / 255)
+        rgb = paint(rgb, V < 0.05, np.array([0xe9, 0xe1, 0xe8]) / 255)
+        # lace: rows of small eyelets just above the ruffled hem
+        fu, fv = (U * 220) % 1 - 0.5, (V * 60) % 1 - 0.5
+        lace = (V > 0.05) & (V < 0.20) & (fu ** 2 + fv ** 2 < 0.09)
+        rgb = paint(rgb, lace, hexrgb('#e4d8e3'))
+        return rgb
     _, pimg = grid_texture(PG, 512, 128, pet_pattern, 'Lower_Petticoat')
     pt = grid_object('Lower_Petticoat', PG, False, textured_material('Outfit_Petticoat', pimg, outline=0.0))
     L.orient_outward(pt, Vector((cx, cy, 0.95)))
@@ -276,6 +296,8 @@ def upper_tier(body_bvh, cx, cy, radii, L2=0.205, flare2=0.110, extra2=0.014):
         rgb = paint(rgb, (edge < 0.034) & (edge > 0.020), COL['orange'])
         rgb = paint(rgb, edge < 0.013, COL['white'])
         rgb = paint(rgb, V > 0.95, COL['pink_dark'])
+        rgb = paint(rgb, stitches(U * 1.2, V - 0.075), hexrgb('#e2c6cf'))
+        rgb = pleat_shading(rgb, x, y, V, cx, cy, 20)
         return rgb
     _, img = grid_texture(G, 1024, 192, pattern, 'Lower_SkirtUpper')
     tier = grid_object('Lower_SkirtUpper', G, False, textured_material('Outfit_SkirtUpper', img, outline=0.0012))

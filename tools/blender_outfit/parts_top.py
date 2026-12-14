@@ -15,7 +15,7 @@ from mathutils.bvhtree import BVHTree
 
 import outfit_lib as L
 
-TEX_DIR = os.environ.get('OUTFIT_TEX_DIR', '/tmp/outfit_tex')  # generated textures (also packed into the VRM)
+TEX_DIR = os.environ.get('OUTFIT_TEX_DIR', '/tmp/outfit_tex')
 FRONT = Vector((0, -1, 0))
 UP = Vector((0, 0, 1))
 
@@ -73,7 +73,7 @@ def smooth_ring(vals, passes=2):
     return vals
 
 
-def grid_texture(G, width, height, pattern, name, ss=2):
+def grid_texture(G, width, height, pattern, name, ss=2, lines=True, grain=False):
     """Render a texture for a param grid G[row][col] -> 3D point.
     Texture column ~ grid column (u), texture row 0 = last grid row (v=1, image top)."""
     A = np.array([[tuple(p) for p in row] for row in G], dtype=np.float64)  # (R+1, C+1, 3)
@@ -90,7 +90,12 @@ def grid_texture(G, width, height, pattern, name, ss=2):
     U = np.broadcast_to((u / C)[None, :], (H, W))
     V = np.broadcast_to((v / R)[:, None], (H, W))
     rgb = pattern(P[..., 0], P[..., 1], P[..., 2], U, V)  # (H, W, 3) sRGB 0..1
-    rgb = rgb.reshape(height, ss, width, ss, 3).mean(axis=(1, 3))
+    if lines:
+        rgb = line_art(rgb)
+    if grain:
+        rng = np.random.default_rng(7)
+        rgb = rgb * (1 + (rng.standard_normal(rgb.shape[:2]) * 0.012)[..., None])
+    rgb = np.clip(rgb, 0, 1).reshape(height, ss, width, ss, 3).mean(axis=(1, 3))
     os.makedirs(TEX_DIR, exist_ok=True)
     path = os.path.join(TEX_DIR, name + '.png')
     img = bpy.data.images.new(name, width, height, alpha=False)
@@ -101,6 +106,31 @@ def grid_texture(G, width, height, pattern, name, ss=2):
     img.save()
     img.pack()
     return path, img
+
+
+def line_art(rgb, strength=0.24, thresh=0.10):
+    """Thin darker lines where one colour meets another, like the line art on the character sheet."""
+    diff = np.zeros(rgb.shape[:2])
+    for axis in (0, 1):
+        d = np.abs(np.diff(rgb, axis=axis)).sum(axis=2)
+        if axis == 0:
+            diff[1:] = np.maximum(diff[1:], d)
+            diff[:-1] = np.maximum(diff[:-1], d)
+        else:
+            diff[:, 1:] = np.maximum(diff[:, 1:], d)
+            diff[:, :-1] = np.maximum(diff[:, :-1], d)
+    edge = np.clip((diff - thresh) / 0.25, 0, 1)
+    return rgb * (1 - strength * edge)[..., None]
+
+
+def stitches(along, dist, half=0.0009, period=0.0065, duty=0.55):
+    """Dashed stitch line: `dist` = signed distance to the line, `along` = position along it (metres)."""
+    return (np.abs(dist) < half) & (((along / period) % 1) < duty)
+
+
+def shade_band(rgb, amount):
+    """Multiply-darken by amount (0..1 array): baked soft shading."""
+    return rgb * (1 - np.clip(amount, 0, 1)[..., None])
 
 
 def hexrgb(h):
@@ -134,12 +164,13 @@ def textured_material(name, img, outline=0.0012):
     t.pbr_metallic_roughness.base_color_texture.index.source = img
     mt = t.extensions.vrmc_materials_mtoon
     mt.shade_multiply_texture.index.source = img
-    mt.shade_color_factor = (0.80, 0.72, 0.80)
-    mt.shading_toony_factor = 0.95
-    mt.shading_shift_factor = -0.05
-    mt.outline_width_mode = 'worldCoordinates'
-    mt.outline_width_factor = outline
-    mt.outline_color_factor = L.OUTLINE
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)[:, :3]
+    srgb = px.mean(axis=0)                                   # image pixels are sRGB-encoded
+    avg = tuple(float(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in srgb)
+    L.apply_style(mt, avg, outline if outline > 0 else None)
+    # the shade is (texture x shade factor): use the style's ratio to the average colour
+    sh = L.anime_shade(avg)
+    mt.shade_color_factor = tuple(min(1.0, s_ / max(1e-4, a)) for s_, a in zip(sh, avg))
     t.double_sided = True
     return m
 
@@ -292,10 +323,9 @@ def torso_pattern(x, y, z, U, V):
     odd = ((i + j) % 2) == 1
     alt = (i % 2) == 0
     rgb = paint(rgb, odd & alt, COL['white'])
-    rgb = paint(rgb, odd & ~alt & front, COL['orange_light'])
-    rgb = paint(rgb, odd & ~alt & ~front, COL['pink_light'])
+    rgb = paint(rgb, odd & ~alt, COL['orange_light'])
     # side panels: plain pink under the arms
-    side = np.abs(x) > 0.105
+    side = (np.abs(x) > 0.105) | ((np.abs(x) > 0.080) & (z > 1.245))  # under the sleeve roots: plain pink
     rgb = paint(rgb, side, COL['pink'])
     # centre front: a narrow white zip line with a fine darker edge
     rgb = paint(rgb, front & (np.abs(x) < 0.0105), COL['pink_dark'])
@@ -309,6 +339,15 @@ def torso_pattern(x, y, z, U, V):
     # hem: white band with an orange line above it
     rgb = paint(rgb, (z > HEM_Z + 0.012) & (z < HEM_Z + 0.017), COL['orange'])
     rgb = paint(rgb, z < HEM_Z + 0.012, COL['white'])
+    # stitches: hem band, both edges of the zip line, inside both edges of the sash
+    stitch_light = hexrgb('#e2c6cf')
+    rgb = paint(rgb, stitches(x, z - (HEM_Z + 0.0062)), stitch_light)
+    rgb = paint(rgb, front & stitches(z, np.abs(x) - 0.0062), stitch_light)
+    along = (x - (-0.10)) * n[1] - (z - 1.37) * n[0]
+    rgb = paint(rgb, stitches(along, np.abs(d) - 0.0170) & (np.abs(d) < 0.02), hexrgb('#f9c7a0'))
+    # baked volume: the sides turn away from the light, the hem band sits in the top's shadow
+    rgb = shade_band(rgb, 0.10 * np.clip((np.abs(x) - 0.065) / 0.065, 0, 1))
+    rgb = shade_band(rgb, 0.06 * np.clip((HEM_Z + 0.016 - z) / 0.016, 0, 1))
     return rgb
 
 
@@ -351,6 +390,12 @@ def sleeve_pattern(x, y, z, U, V):
     # orange piping at the shoulder seam and above the cuff
     rgb = paint(rgb, (V > 0.90) & (V < 0.935), COL['orange'])
     rgb = paint(rgb, V >= 0.935, COL['white'])
+    # stitches either side of the stripe (sleeve radius ~5 cm: 1 rad ~ 5 cm)
+    rgb = paint(rgb, stitches(x, (ang - 0.52) * 0.05) & (V < 0.90), hexrgb('#f6b7c6'))
+    rgb = paint(rgb, stitches(np.abs(x) + ang * 0.05, V - 0.965) & (V > 0.935), hexrgb('#e2c6cf'))
+    # underside of the arm in soft shadow, and a gentle fold shadow toward the cuff
+    rgb = shade_band(rgb, 0.12 * np.clip((ang - 1.9) / 1.2, 0, 1))
+    rgb = shade_band(rgb, 0.05 * np.clip((V - 0.70) / 0.2, 0, 1) * (0.5 + 0.5 * np.cos(ang * 6)))
     return rgb
 
 

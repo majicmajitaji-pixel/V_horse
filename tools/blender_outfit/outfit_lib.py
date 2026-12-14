@@ -39,6 +39,40 @@ OUTLINE = hexlin('#5a2a35')
 _mats = {}
 
 
+def _lin2srgb(c):
+    return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def anime_shade(rgb_lin):
+    """Shade colour for a base colour (linear): darker, a little more saturated, pulled toward violet,
+    so shadows read as coloured light instead of grey. Pale colours get a soft lavender shade."""
+    r, g, b = (_lin2srgb(c) for c in rgb_lin)
+    light = (r + g + b) / 3
+    if light > 0.86:      # whites / near whites
+        sr, sg, sb = r * 0.90, g * 0.86, b * 0.93
+    else:
+        sr, sg, sb = r * 0.84, g * 0.72, b * 0.84 + 0.02
+    return tuple(_s2l(max(0.0, min(1.0, c))) for c in (sr, sg, sb))
+
+
+def apply_style(mt, rgb_lin, outline=None):
+    """Shared look for every outfit material: coloured shade, soft rim light, outline tinted from the base colour."""
+    mt.shade_color_factor = anime_shade(rgb_lin)
+    mt.shading_toony_factor = 0.88
+    mt.shading_shift_factor = -0.12
+    mt.gi_equalization_factor = 0.85
+    mt.parametric_rim_color_factor = (0.22, 0.18, 0.22)
+    mt.parametric_rim_fresnel_power_factor = 4.0
+    mt.parametric_rim_lift_factor = 0.04
+    mt.rim_lighting_mix_factor = 0.7
+    if outline is not None and outline > 0:
+        mt.outline_width_mode = 'worldCoordinates'
+        mt.outline_width_factor = outline
+        r, g, b = rgb_lin
+        mt.outline_color_factor = (r * 0.22 + 0.02, g * 0.14 + 0.005, b * 0.20 + 0.012)
+        mt.outline_lighting_mix_factor = 0.6
+
+
 def mtoon(key, outline=0.0012, alpha=1.0, color=None, double_sided=True, texture=None):
     """A flat-colour MToon material (optionally with an image texture). Cached by key."""
     name = f'Outfit_{key}' + ('' if outline > 0 else '_noOL') + ('' if alpha >= 1 else f'_a{int(alpha*100)}')
@@ -53,13 +87,7 @@ def mtoon(key, outline=0.0012, alpha=1.0, color=None, double_sided=True, texture
     if alpha < 1.0:
         t.alpha_mode = 'BLEND'
     mt = t.extensions.vrmc_materials_mtoon
-    mt.shade_color_factor = (r * 0.80, g * 0.74, b * 0.80)
-    mt.shading_toony_factor = 0.95
-    mt.shading_shift_factor = -0.05
-    if outline > 0:
-        mt.outline_width_mode = 'worldCoordinates'
-        mt.outline_width_factor = outline
-        mt.outline_color_factor = OUTLINE
+    apply_style(mt, (r, g, b), outline if outline > 0 else None)
     t.double_sided = double_sided
     if texture:
         img = bpy.data.images.load(texture, check_existing=True)

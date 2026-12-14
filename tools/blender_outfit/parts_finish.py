@@ -9,29 +9,47 @@ import outfit_lib as L
 
 
 def build_earrings():
+    """Sheet earrings: a small orange-gold flower right under the lobe, and a white rounded diamond tile below it."""
     head = L.armature().data.bones[L.human_bone('head')].head_local
     mb = L.MeshBuilder('Finish_Earrings')
     for s in (-1, 1):
-        top = Vector((head.x + s * 0.094, head.y - 0.004, head.z + 0.010))
+        top = Vector((head.x + s * 0.082, head.y + 0.001, 1.4140))   # just under the ear lobe (lobe bottom ~ x 0.078, z 1.417)
+        ang = math.radians(20)
+        n = Vector((s * math.sin(ang), -math.cos(ang), 0))          # faces front, turned a little outward
+        e1 = Vector((math.cos(ang), s * math.sin(ang), 0))           # horizontal, in the face plane
+        e2 = Vector((0, 0, 1))
 
-        def sphere(c, r, sx=1.0, sz=1.0):
-            return lambda u, v: c + Vector((r * sx * math.sin(v * math.pi) * math.cos(u * 2 * math.pi),
-                                            r * sx * math.sin(v * math.pi) * math.sin(u * 2 * math.pi),
-                                            r * sz * math.cos(v * math.pi)))
+        def puffy(c, R, T, prof):
+            """A flat, rounded-edged charm: outline radius R*prof(theta), thickness T along n."""
+            def f(u, v):
+                th, ph = u * 2 * math.pi, v * math.pi
+                r = R * prof(th) * math.sin(ph)
+                return c + e1 * (r * math.cos(th)) + e2 * (r * math.sin(th)) - n * (T * math.cos(ph))
+            return f
 
         def torus(u, v, c=top):  # hook, in the side plane
             a, b = u * 2 * math.pi, v * 2 * math.pi
-            r = 0.0040 + 0.0012 * math.cos(b)
-            return c + Vector((0.0012 * math.sin(b), r * math.cos(a), r * math.sin(a)))
+            r = 0.0032 + 0.0010 * math.cos(b)
+            return c + Vector((0.0010 * math.sin(b), r * math.cos(a), r * math.sin(a)))
         mb.grid(16, 6, torus, lambda uc, vc: 'gold', outline=0)
 
         def chain(u, v, c=top):
             a = u * 2 * math.pi
-            return c + Vector((0.0008 * math.cos(a), 0.0008 * math.sin(a), -0.004 - 0.026 * v))
+            return c + Vector((0.0007 * math.cos(a), 0.0007 * math.sin(a), -0.003 - 0.002 * v))
         mb.grid(6, 2, chain, lambda uc, vc: 'gold', outline=0)
-        mb.grid(10, 8, sphere(top + Vector((0, 0, -0.034)), 0.0026), lambda uc, vc: 'gold', outline=0)
-        mb.grid(14, 10, sphere(top + Vector((0, 0, -0.042)), 0.0058, 1.0, 1.35), lambda uc, vc: 'orange', outline=0.0005)
-        mb.grid(14, 10, sphere(top + Vector((0, 0, -0.057)), 0.0064), lambda uc, vc: 'pearl', outline=0.0005)
+        c1 = top + Vector((0, 0, -0.0105))
+        flower = lambda th: 0.62 + 0.38 * abs(math.cos(2.5 * th + math.pi / 2)) ** 0.7
+        mb.grid(40, 10, puffy(c1, 0.0060, 0.0015, flower), lambda uc, vc: 'flower', outline=0.0004, color='#f2a43c')
+        mb.grid(12, 8, puffy(c1 - n * 0.0012, 0.0019, 0.0010, lambda th: 1.0), lambda uc, vc: 'flower_core',
+                outline=0, color='#d8742a')
+        mb.grid(8, 6, puffy(c1 + Vector((0, 0, -0.0068)), 0.0010, 0.0010, lambda th: 1.0), lambda uc, vc: 'gold', outline=0)
+
+        c2 = c1 + Vector((0, 0, -0.0145))
+        p = 3.2
+        def tile(th):   # rounded square standing on a corner
+            t = th - math.pi / 4
+            return 1.0 / (abs(math.cos(t)) ** p + abs(math.sin(t)) ** p) ** (1 / p) * 0.80
+        mb.grid(48, 10, puffy(c2, 0.0078, 0.0014, tile), lambda uc, vc: 'pearl', outline=0.0004)
     obj = mb.build()
     bm = bmesh.new()
     bm.from_mesh(obj.data)
@@ -43,8 +61,10 @@ def build_earrings():
 
 
 def build_finish(refs):
+    from parts_face import build_face
     made = [build_earrings(), build_blush()]
     add_expressions()
+    build_face()
     return made
 
 
@@ -61,20 +81,20 @@ def build_blush():
         c0 = Vector((s * 0.043, -0.20, 1.425))
         hit = bvh.ray_cast(c0, Vector((0, 1, 0)), 0.4)
         centres.append(hit[0] if hit[0] is not None else Vector((s * 0.043, -0.05, 1.425)))
-        NR, NA = 4, 24
+        NR, NA = 6, 24
+        ring_alpha = (0.30, 0.27, 0.22, 0.16, 0.10, 0.04)
         for i in range(NR):
             for k in range(NA):
                 def pt(r, a, s=s):
-                    q = Vector((s * 0.043 + 0.017 * r * math.cos(a), -0.20, 1.425 + 0.0085 * r * math.sin(a)))
+                    q = Vector((s * 0.043 + 0.020 * r * math.cos(a), -0.20, 1.425 + 0.0105 * r * math.sin(a)))
                     h = bvh.ray_cast(q, Vector((0, 1, 0)), 0.4)
                     p = h[0] if h[0] is not None else q
                     n = h[1] if h[0] is not None else Vector((0, -1, 0))
                     return p + n * 0.0012
                 r0, r1 = i / NR, (i + 1) / NR
                 a0, a1 = 2 * math.pi * k / NA, 2 * math.pi * (k + 1) / NA
-                key = 'blush_in' if i < NR - 1 else 'blush_out'
-                mb.add_face([pt(r0, a0), pt(r1, a0), pt(r1, a1), pt(r0, a1)], key, outline=0,
-                            alpha=0.42 if i < NR - 1 else 0.22, color='#f27a8e')
+                mb.add_face([pt(r0, a0), pt(r1, a0), pt(r1, a1), pt(r0, a1)], f'blush_{i}', outline=0,
+                            alpha=ring_alpha[i], color='#f27a8e')
     obj = mb.build(merge=1e-7)
     me = obj.data
     # rest shape: every vertex pulled into its cheek centre (invisible); key 'Blush' = full ellipses

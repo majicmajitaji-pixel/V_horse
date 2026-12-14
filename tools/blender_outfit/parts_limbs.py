@@ -449,6 +449,29 @@ def recolor_socks():
             px[side & (zmap >= lo) & (zmap <= hi), :3] = brown
     img.pixels.foreach_set(px.ravel())
     img.pack()
+    # the skin material shades pink, which turned the socks pink on every side facing away from the light:
+    # sock faces (below the thighs, not skin coloured in the texture) get a copy of it with a white-cloth shade
+    skin = me.materials[skin_idx]
+    sock = skin.copy()
+    sock.name = 'Outfit_Socks'
+    e = sock.vrm_addon_extension.mtoon1.extensions.vrmc_materials_mtoon
+    e.shade_color_factor = L.anime_shade(L.hexlin('#ffffff'))
+    me.materials.append(sock)
+    sock_idx = len(me.materials) - 1
+    n_sock = 0
+    for p in me.polygons:
+        if p.material_index != skin_idx:
+            continue
+        c = mw @ p.center
+        if c.z > 0.80 or abs(c.x) > 0.25:
+            continue
+        uv = sum((Vector(uvl[li].uv) for li in p.loop_indices), Vector((0, 0))) / p.loop_total
+        r, g, b = px[min(H - 1, int(uv.y * H)), min(W - 1, int(uv.x * W)), :3]
+        skin_like = (r > g + 0.04) and (r > b + 0.08) and not (r > 0.9 and g > 0.86 and b > 0.86)
+        if not skin_like:
+            p.material_index = sock_idx
+            n_sock += 1
+    print('SOCKS: faces on the sock material', n_sock)
     print('SOCKS: green split z', round(float(split), 3), 'lower green px', int(lower_green.sum()), 'orange px', int(orange.sum()))
 
 
