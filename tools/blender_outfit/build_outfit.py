@@ -20,6 +20,7 @@ from parts_top import build_top  # noqa: E402
 from parts_lower import build_lower  # noqa: E402
 from parts_limbs import build_limbs  # noqa: E402
 from parts_finish import build_finish  # noqa: E402
+from parts_heel import apply_heels  # noqa: E402
 
 CLOTH_PARTS = ('Tops', 'Bottoms', 'Shoes')
 
@@ -54,6 +55,7 @@ def main(src, out, stage=1):
         build_limbs(refs)
     if stage >= 5:
         build_finish(refs)
+        apply_heels()  # last: changes the feet's rest pose and lifts the model
     print('REFS', {k: len(v.data.polygons) for k, v in refs.items()})
     L.export_vrm(out)
     print('EXPORTED', out, os.path.getsize(out))

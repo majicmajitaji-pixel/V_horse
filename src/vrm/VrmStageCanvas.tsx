@@ -15,15 +15,18 @@ export const VRM_MODEL_URL = `${BASE_URL}avatar/vrm/V_horse_avatar.vrm`;
 // Camera framing per preset: [camera position, look-at target] in metres (model is ~1.64 m tall with the helmet).
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; look: [number, number, number] }> = {
   full: { pos: [0, 0.95, 3.1], look: [0, 0.85, 0] },
-  upper: { pos: [0, 1.33, 1.5], look: [0, 1.29, 0] },
-  face: { pos: [0, 1.46, 0.75], look: [0, 1.45, 0] },
+  upper: { pos: [0, 1.36, 1.5], look: [0, 1.32, 0] },
+  face: { pos: [0, 1.49, 0.75], look: [0, 1.48, 0] },
 };
 
-// ExpressionMode -> VRM expression preset (blendshape) weights.
-const EXPRESSIONS: Record<ExpressionMode, Partial<Record<'happy' | 'relaxed' | 'surprised', number>>> = {
+// ExpressionMode -> VRM expression weights. 'thinking' is a custom expression baked into the model;
+// the model also has custom 'jito', 'tere', 'doya', 'winkSmile' and 'blush' (see docs/VRM_HANDOVER_SPEC.md).
+const FACE_KEYS = ['happy', 'relaxed', 'surprised', 'thinking'] as const;
+type FaceKey = (typeof FACE_KEYS)[number];
+const EXPRESSIONS: Record<ExpressionMode, Partial<Record<FaceKey, number>>> = {
   normal: {},
   happy: { happy: 1 },
-  thinking: { relaxed: 0.35 },
+  thinking: { thinking: 1 },
 };
 
 // AvatarPose -> rough arm poses (normalized bone euler angles, radians). Tune freely.
@@ -155,7 +158,7 @@ export function VrmStageCanvas(props: VrmStageCanvasProps) {
         // expressions, blink, lip sync
         const em = vrm.expressionManager!;
         const target = EXPRESSIONS[p.expressionMode];
-        for (const name of ['happy', 'relaxed', 'surprised'] as const) {
+        for (const name of FACE_KEYS) {
           faceW[name] = (faceW[name] ?? 0) + ((target[name] ?? 0) - (faceW[name] ?? 0)) * k(8);
           em.setValue(name, faceW[name]);
         }

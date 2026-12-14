@@ -283,11 +283,11 @@ def torso_grid(tops_bvh, na=96, n_low=10, n_up=16):
 def torso_pattern(x, y, z, U, V):
     front = y < 0
     rgb = np.broadcast_to(COL['pink'], x.shape + (3,)).copy()
-    # harlequin diamonds (projected onto the front/back plane)
-    s = 0.050
+    # harlequin diamonds (projected onto the front/back plane), taller than wide as on the sheet
+    sx, sz = 0.052, 0.074
     zz = z - 1.235
-    xs_ = x + s / 2
-    du, dv = (xs_ + zz) / s, (xs_ - zz) / s
+    xs_ = x + sx / 2   # half a cell over, so the placket runs between two columns of diamonds
+    du, dv = xs_ / sx + zz / sz, xs_ / sx - zz / sz
     i, j = np.floor(du), np.floor(dv)
     odd = ((i + j) % 2) == 1
     alt = (i % 2) == 0
@@ -297,9 +297,9 @@ def torso_pattern(x, y, z, U, V):
     # side panels: plain pink under the arms
     side = np.abs(x) > 0.105
     rgb = paint(rgb, side, COL['pink'])
-    # centre front placket: white with a pink line
-    rgb = paint(rgb, front & (np.abs(x) < 0.017), COL['white'])
-    rgb = paint(rgb, front & (np.abs(x) < 0.0022), COL['pink_dark'])
+    # centre front: a narrow white zip line with a fine darker edge
+    rgb = paint(rgb, front & (np.abs(x) < 0.0105), COL['pink_dark'])
+    rgb = paint(rgb, front & (np.abs(x) < 0.0085), COL['white'])
     # sash over the right shoulder to the left waist: orange with white edges
     n = np.array([0.27, 0.21])
     n = n / np.linalg.norm(n)
@@ -349,7 +349,6 @@ def sleeve_pattern(x, y, z, U, V):
     rgb = paint(rgb, ang < 0.46, COL['orange'])
     rgb = paint(rgb, ang < 0.36, COL['white'])
     # orange piping at the shoulder seam and above the cuff
-    rgb = paint(rgb, V < 0.035, COL['orange'])
     rgb = paint(rgb, (V > 0.90) & (V < 0.935), COL['orange'])
     rgb = paint(rgb, V >= 0.935, COL['white'])
     return rgb
