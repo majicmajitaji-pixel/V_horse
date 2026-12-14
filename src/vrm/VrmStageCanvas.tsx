@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
-import { buildAccessories, buildClothingAddons, buildHat } from './jockeyOutfit';
 import type { AspectRatio, AvatarPose, CameraPreset, ExpressionMode } from '../types';
 
 const BASE_URL = import.meta.env.BASE_URL.endsWith('/')
@@ -91,13 +90,9 @@ export function VrmStageCanvas(props: VrmStageCanvasProps) {
         vrm.scene.traverse((o) => { o.frustumCulled = false; });
         scene.add(vrm.scene);
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
-        // Outfit add-ons must be built in the rest pose, before the first vrm.update().
-        vrm.scene.updateMatrixWorld(true);
-        hat = buildHat();
-        scene.add(hat);
-        vrm.humanoid.getRawBoneNode('head')!.attach(hat);
-        buildAccessories(vrm);
-        buildClothingAddons(vrm);
+        // The whole outfit (helmet, goggles, clothes, accessories) is baked into the VRM.
+        // The helmet + goggles are one node under the head bone, so showHat can toggle it.
+        hat = vrm.scene.getObjectByName('JockeyHelmet') ?? null;
         setStatus('ready');
       },
       undefined,

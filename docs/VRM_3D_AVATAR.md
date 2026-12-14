@@ -1,31 +1,28 @@
 # 3Dアバター(VRM)導入メモ
 
-Live2D版と同じキャラクター(ジョッキー服)を、VRoid Studioで3Dモデル化したVRMを追加しました。
+Live2D版と同じキャラクター(ジョッキー服)の3Dモデル(VRM)を追加しました。
+顔・髪・体は VRoid Studio 製、**衣装はすべて Blender の Python コードで作って VRM に焼き込み済み**です。
 このブランチでは **素材・ライブラリ・参考実装まで** を入れてあり、アプリ本体(AvatarStage / App)への組み込みはまだしていません。
+詳しい仕様は [`VRM_HANDOVER_SPEC.md`](./VRM_HANDOVER_SPEC.md) を参照してください。
 
 ## 追加したもの
 
 | パス | 内容 |
 |---|---|
-| `public/avatar/vrm/V_horse_avatar.vrm` | VRM 1.0 モデル本体(約16MB)。VRoid Studio から書き出し |
-| `src/vrm/jockeyOutfit.ts` | VRMに入っていない衣装パーツを実行時に作って骨に付けるコード |
+| `public/avatar/vrm/V_horse_avatar.vrm` | 完成版 VRM 1.0(衣装込み、約17MB) |
+| `tools/blender_outfit/` | 衣装を生成して VRM に焼き込む Blender スクリプトと使い方(`README.md`) |
 | `src/vrm/VrmStageCanvas.tsx` | 参考実装。`Live2DStageCanvas` と同じ入力で3Dアバターを描画するコンポーネント(未接続) |
-| `design/vrm_textures/*.png` | VRoidで衣装に貼った柄の元画像(菱形柄・たすき・リボン・ベルト等) |
+| `design/vrm_textures/*.png` | VRoid 時代に使った柄画像(記録として保管、現行モデルでは未使用) |
 | `package.json` | `three@0.160`、`@pixiv/three-vrm@3.1`、`@types/three@0.160` を追加 |
 
-## モデルの中身と、コードで足している部分
+## モデルに入っているもの
 
-VRMファイルに入っているもの:
 - 顔・髪・目(緑)・表情(blink / aa / happy / relaxed / surprised など標準の表情)
-- 衣装:短い丈のジョッキーシャツ(菱形柄・たすき・リボン・袖の白ライン・白い裾と袖口)、肌色のおへそ部分、茶色ベルトと蹄鉄バックル、ピンクのスカート、緑ラインのニーハイ、ベルト付き白ブーツ
-- 髪とスカートの揺れ(SpringBone)
+- 衣装一式:ジョッキー帽+巻き込み型ゴーグル、クロップ丈の上着(菱形柄・たすき・前立て・立ち襟・リボンとブローチ・ひじ丈の袖とフリル)、前開きのプリーツスカート+白いペチコートとフリル、白いショートパンツ、蹄鉄バックルのベルト、腰のカードケース、指なし手袋、厚底ショートブーツ(ベルト2本)、白・緑・白・茶のラインの靴下、イヤリング
+- 髪・スカート・胸の揺れ(SpringBone)と、脚・腕・体のコライダー
 
-VRMに入っておらず、`jockeyOutfit.ts` で実行時に付けているもの:
-- `buildHat()`:ジョッキー帽とゴーグル(頭の骨に attach)
-- `buildAccessories(vrm)`:イヤリング、腰のポーチ、手首のフリル
-- `buildClothingAddons(vrm)`:白い手袋、白いショートパンツ、スカート下の白いフリル(体・スカートのスキンを複製しているので動きに追従)
-
-**注意**:この3つは VRM を読み込んだ直後、最初の `vrm.update()` より前(初期姿勢のうち)に呼ぶこと。位置はこのモデル専用に合わせてあります。VSeeFace など他アプリでVRMを使うと、これらは表示されません。
+衣装も VRM に入っているので、アプリ側で衣装を足すコードは不要です。VSeeFace など他のアプリでも衣装ごと表示されます。
+帽子とゴーグルは `JockeyHelmet` という1つのノードなので、表示の切り替えは `vrm.scene.getObjectByName('JockeyHelmet').visible` で行えます。
 
 ## 組み込み手順(案)
 
@@ -45,18 +42,16 @@ VRMに入っておらず、`jockeyOutfit.ts` で実行時に付けているも�
 | `avatarPose` normal / point / guts / think | 腕の角度を切り替え(`ARM_POSES` の数値で調整) |
 | `cameraPreset` full / upper / face | `CAMERA_VIEWS` のカメラ位置 |
 | `scale` / `offsetY` | カメラの寄り / 上下シフト |
+| `showHat` | `JockeyHelmet`(帽子+ゴーグル)の表示 |
 
 その他:自動まばたき、呼吸、ゆっくり左右を見る動き、髪とスカートの揺れは常に動きます。
 ポーズや表情の数値は仮です。Live2D版の見え方に合わせて調整してください。
 
-## 確認済みのこと
+## 衣装を直すとき
 
-- `npm run build`(tsc + vite)と `npm run lint` が通ることを確認
-- 一時的なテストページで `VrmStageCanvas` を表示し、全身・バストアップ・各ポーズ・笑顔・口パクが描画されることを確認(テストページはコミットしていません)
-- three.js / three-vrm はこのバージョン組み合わせで動作確認済み。上げる場合は three-vrm の対応表を確認してください
+`tools/blender_outfit/README.md` の手順で、衣装を焼き込む前の VRoid 素体(履歴のコミット `7814378` にある VRM)からビルドし直します。所要時間は30秒ほどです。
 
 ## 元データ
 
-- VRoid Studio のプロジェクト:作者のMac `書類/V_horse_avatar.vroid`(このリポジトリには入れていません)
-- 衣装の変更はVRoid側でカスタムアイテムとして保存済み(トップス・ボトムス・レッグウェア・靴)
-- VRM書き出し設定:VRM 1.0、再配布・改変は「禁止」、作者「おるか」
+- VRoid Studio のプロジェクト(顔・髪・体):作者のMac `書類/V_horse_avatar.vroid`(このリポジトリには入れていません)
+- VRM のライセンス設定:作者「おるか」、作者のみ・個人非営利、再配布・改変は「禁止」(作者本人の利用には影響しません)
