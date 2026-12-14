@@ -192,9 +192,7 @@ def boot_pattern_factory(side):
 
     def pattern(x, y, z, U, V):
         rgb = np.broadcast_to(COL['white'], x.shape + (3,)).copy()
-        heel = (y > 0.035) & (z < 0.040)
-        rgb = paint(rgb, (z < SOLE_Z) | heel, np.array([0xee, 0x86, 0xa0]) / 255)
-        rgb = paint(rgb, ((z < SOLE_Z) | heel) & (np.abs(z - SOLE_Z) < 0.0025) & ~heel, np.array([0xd9, 0x6c, 0x88]) / 255)
+        rgb = paint(rgb, z < SOLE_Z, np.array([0xee, 0x86, 0xa0]) / 255)  # hidden inside the sole piece
         brown = np.array([0x7a, 0x4a, 0x2a]) / 255
         # ankle strap (horizontal) and instep strap (tilted, across the top of the foot)
         return rgb
@@ -335,15 +333,11 @@ def build_sole(G, C, side, tag, top=0.027, grow=0.0045):
     pts = [Vector((C.x + (r + grow) * math.sin(a), C.y - (r + grow) * math.cos(a), 0)) for r, a in zip(rr, na)]
     mb = L.MeshBuilder(f'Limb_Sole_{tag}')
     pink, dark = 'pink_shoe', 'pink_dark'
-    def smoothstep(e0, e1, x):
-        t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
-        return t * t * (3 - 2 * t)
+    def bottom(p):  # flat: the whole sole rests on the floor
+        return 0.0
 
-    def bottom(p):  # arch lifted between the heel block and the front platform
-        return 0.011 * smoothstep(0.040, 0.022, p.y) * smoothstep(-0.035, -0.012, p.y)
-
-    def roof(p):    # heel block a little taller than the platform
-        return top + 0.012 * smoothstep(0.020, 0.050, p.y)
+    def roof(p):    # even platform all round
+        return top
     for k in range(n):
         a0, a1 = pts[k], pts[(k + 1) % n]
         rows0 = [bottom(a0), bottom(a0) + 0.004, roof(a0) - 0.004, roof(a0)]
@@ -352,7 +346,7 @@ def build_sole(G, C, side, tag, top=0.027, grow=0.0045):
             key = dark if r == 2 else pink
             mb.add_face([a0 + Vector((0, 0, rows0[r])), a1 + Vector((0, 0, rows1[r])),
                          a1 + Vector((0, 0, rows1[r + 1])), a0 + Vector((0, 0, rows0[r + 1]))], key, outline=0.0010)
-        c0 = Vector((C.x, C.y, 0.006))
+        c0 = Vector((C.x, C.y, 0.0))
         mb.add_face([c0, a1 + Vector((0, 0, rows1[0])), a0 + Vector((0, 0, rows0[0]))], pink, outline=0.0010)
         c1 = Vector((C.x, C.y, top))
         mb.add_face([c1, a0 + Vector((0, 0, rows0[3])), a1 + Vector((0, 0, rows1[3]))], pink, outline=0.0010)

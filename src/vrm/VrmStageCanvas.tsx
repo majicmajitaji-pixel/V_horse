@@ -15,8 +15,8 @@ export const VRM_MODEL_URL = `${BASE_URL}avatar/vrm/V_horse_avatar.vrm`;
 // Camera framing per preset: [camera position, look-at target] in metres (model is ~1.64 m tall with the helmet).
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; look: [number, number, number] }> = {
   full: { pos: [0, 0.95, 3.1], look: [0, 0.85, 0] },
-  upper: { pos: [0, 1.36, 1.5], look: [0, 1.32, 0] },
-  face: { pos: [0, 1.49, 0.75], look: [0, 1.48, 0] },
+  upper: { pos: [0, 1.33, 1.5], look: [0, 1.29, 0] },
+  face: { pos: [0, 1.46, 0.75], look: [0, 1.45, 0] },
 };
 
 // ExpressionMode -> VRM expression weights. 'thinking' is a custom expression baked into the model;
