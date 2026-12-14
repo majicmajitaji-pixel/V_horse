@@ -1,6 +1,8 @@
 """Jockey helmet + wraparound goggles (port of the web preview's hat.js), built in Blender."""
 import math
 
+import bpy
+
 from outfit_lib import MeshBuilder, P, parent_to_bone, human_bone, orient_outward
 
 D = math.radians
@@ -20,37 +22,71 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
 
     mb = MeshBuilder('JockeyHelmet')
     OL = dict(outline=0.0014)
+    OPEN_W, OPEN_H = 0.44, 0.34   # back opening: half-width (rad of azimuth) and height (rad of polar angle)
+
+    def arch(a):
+        """How far the lower edge is pushed up at azimuth a (0 outside the opening)."""
+        b = math.atan2(math.sin(a - math.pi), math.cos(a - math.pi))
+        return OPEN_H * math.sqrt(max(0.0, 1 - (b / OPEN_W) ** 2)) if abs(b) < OPEN_W else 0.0
 
     # 1. pink shell
     def shell(u, v):
         a = u * 2 * math.pi - math.pi
-        return shell_pt(v * theta_max(a), a)
-    mb.grid(96, 40, shell, lambda uc, vc: 'pink', closed_u=False, **OL)
+        return shell_pt(v * (theta_max(a) - arch(a)), a)
+    mb.grid(144, 40, shell, lambda uc, vc: 'pink', closed_u=False, **OL)
 
     # 1b. white centre panel, front edge -> over the top -> back edge
     def meridian(psi, x, s):
         k = math.sqrt(max(0.0, 1 - (x / rx) ** 2))
         return P(cx + x * s, cy + math.cos(psi) * ry * k * s, cz + math.sin(psi) * rz * k * s)
-    psi_f, psi_b = theta_max(0) - 0.02, -(theta_max(math.pi) - 0.02)
+    psi_f, psi_b = theta_max(0) - 0.02, -(theta_max(math.pi) - OPEN_H - 0.004)
 
     def panel(u, v):
         psi = psi_b + (psi_f - psi_b) * v
-        w = 0.040 * (0.75 + 0.25 * math.cos(psi))
+        w = 0.056 * (0.70 + 0.30 * math.cos(psi))
         return meridian(psi, (u * 2 - 1) * w, 1.006)
-    mb.grid(8, 60, panel, lambda uc, vc: 'white', outline=0)
+    mb.grid(24, 60, panel, lambda uc, vc: 'white_shade' if abs(uc - 0.5) < 0.022 else 'white', outline=0)
 
     # 2. band: orange / green / white stripes around the lower edge
+    BAND_A = D(128)  # the strap stops where the back opening starts
+
     def band(u, v):
-        a = u * 2 * math.pi - math.pi
+        a = (u * 2 - 1) * BAND_A
         return shell_pt(theta_max(a) - 0.30 * (1 - v), a, 1.012)
-    mb.grid(96, 20, band, lambda uc, vc: 'orange' if vc < 0.2 else 'green' if vc < 0.75 else 'white', outline=0)
+    mb.grid(72, 20, band, lambda uc, vc: 'orange' if vc < 0.2 else 'green' if vc < 0.75 else 'white', outline=0)
 
     # 3. top button (squashed sphere)
     def button(u, v):
         a, t = u * 2 * math.pi, v * math.pi
         r = 0.016
         return P(cx + math.sin(t) * math.cos(a) * r, cy + ry - 0.004 + math.cos(t) * r * 0.55, cz + math.sin(t) * math.sin(a) * r)
-    mb.grid(16, 10, button, lambda uc, vc: 'red', outline=0)
+    mb.grid(16, 10, button, lambda uc, vc: 'pink_dark', outline=0)
+
+    # back opening: the shell above already stops at the arch; add its rim and the adjuster strap
+
+    back = MeshBuilder('JockeyHelmetBack')
+
+    # a dark-pink rim just outside the arch
+    def rim(u, v):
+        b = (u * 2 - 1) * OPEN_W * 1.04
+        a = math.pi + b
+        k = math.sqrt(max(0.0, 1 - (b / (OPEN_W * 1.04)) ** 2))
+        th = theta_max(a) - OPEN_H * 1.04 * k - 0.016 * v
+        return shell_pt(th, a, 1.004)
+    back.grid(40, 2, rim, lambda uc, vc: 'pink_dark', outline=0)
+    # strap across the bottom of the opening, with an adjuster tab on one side
+    def strap(u, v):
+        b = (u * 2 - 1) * OPEN_W * 1.08
+        a = math.pi + b
+        th = theta_max(a) - 0.050 + 0.026 * v
+        return shell_pt(th, a, 1.030)
+    back.grid(30, 3, strap, lambda uc, vc: 'pink_dark' if uc < 0.70 else 'pink', outline=0.0008)
+    def tab(u, v):
+        b = OPEN_W * (0.30 + 0.30 * u)
+        a = math.pi + b
+        th = theta_max(a) - 0.054 + 0.034 * v
+        return shell_pt(th, a, 1.036)
+    back.grid(4, 3, tab, lambda uc, vc: 'white', outline=0.0006)
 
     # 4. brim
     def brim(u, v):
@@ -136,5 +172,15 @@ def build_helmet(center=(0.0, 1.50, -0.018), rx=0.130, ry=0.142, rz=0.140):
 
     obj = mb.build(merge=1e-6)
     orient_outward(obj, P(cx, cy - 0.03, cz - 0.02))
+    extra = back.build(merge=1e-6)
+    orient_outward(extra, P(cx, cy - 0.03, cz - 0.02))
+    for o in bpy.context.view_layer.objects:
+        o.select_set(False)
+    obj.select_set(True)
+    extra.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.join()
+    obj = bpy.context.view_layer.objects.active
+    obj.name = 'JockeyHelmet'
     parent_to_bone(obj, human_bone('head'))
     return obj

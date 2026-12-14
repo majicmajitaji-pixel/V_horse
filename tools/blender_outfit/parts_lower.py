@@ -251,10 +251,52 @@ def build_skirt(refs, body_bvh):
     L.orient_outward(pt, Vector((cx, cy, 0.95)))
     made.append(pt)
     made.append(edge_ruffles(G, cx, cy))
+    made += upper_tier(body_bvh, cx, cy, radii)
     for o in made:
         L.skin_from(o, refs['Bottoms'], 0.15, smooth=10)
         drop_leg_weights(o)
     return made
+
+
+TIER1_FRAC = 0.56  # the upper tier is this fraction of the lower tier's length
+
+
+def upper_tier(body_bvh, cx, cy, radii, L2=0.205, flare2=0.110, extra2=0.014):
+    """Short upper tier over the main skirt (pink, orange + white trim) with a white ruffle under its hem."""
+    f = TIER1_FRAC
+    G = skirt_grid(body_bvh, cx, cy, radii, hem_len=L2 * f, flare=flare2 * f ** 1.15 + 0.016, extra=extra2 + 0.007,
+                   half_top=math.radians(11), half_bot=math.radians(33), pleats=20, pleat_amp=0.04, clear=0.020)
+
+    def pattern(x, y, z, U, V):
+        rgb = np.broadcast_to(COL['pink'], x.shape + (3,)).copy()
+        rgb = paint(rgb, (V > 0.10) & (V < 0.20), COL['orange'])
+        rgb = paint(rgb, (V > 0.23) & (V < 0.27), COL['white'])
+        rgb = paint(rgb, V < 0.05, COL['white'])
+        edge = np.minimum(U, 1 - U)
+        rgb = paint(rgb, (edge < 0.034) & (edge > 0.020), COL['orange'])
+        rgb = paint(rgb, edge < 0.013, COL['white'])
+        rgb = paint(rgb, V > 0.95, COL['pink_dark'])
+        return rgb
+    _, img = grid_texture(G, 1024, 192, pattern, 'Lower_SkirtUpper')
+    tier = grid_object('Lower_SkirtUpper', G, False, textured_material('Outfit_SkirtUpper', img, outline=0.0012))
+    L.orient_outward(tier, Vector((cx, cy, 0.97)))
+
+    # white ruffle hanging just below the upper tier's hem
+    hem = G[0]
+    mb = L.MeshBuilder('Lower_SkirtUpperRuffle')
+    n = len(hem) - 1
+    for i in range(n):
+        def pt(k, s):
+            p = hem[k]
+            radial = Vector((p.x - cx, p.y - cy, 0)).normalized()
+            wave = math.sin(k * 2 * math.pi / 5)
+            return p + radial * (-0.003 + 0.007 * s + 0.003 * wave * s) + Vector((0, 0, -0.024 * s + 0.004 * wave * s))
+        for s0, s1 in ((0.0, 0.5), (0.5, 1.0)):
+            mb.add_face([pt(i, s0), pt(i + 1, s0), pt(i + 1, s1), pt(i, s1)], 'white', outline=0.0)
+    ruffle = mb.build()
+    for p in ruffle.data.polygons:
+        p.use_smooth = True
+    return [tier, ruffle]
 
 
 def edge_ruffles(G, cx, cy, width=0.026, n_wave=9):
@@ -304,8 +346,8 @@ def build_pouch():
     """Card holder on the left hip: white case, framed card window, pink strap with a ring up to the belt."""
     cx, cy, radii = contour(BELT_BOT)
     ang = math.radians(50)
-    top = ring_point(cx, cy, radii, ang, 0.066, BELT_BOT - 0.030)
-    TILT = 0.034  # the case leans out with the skirt's flare
+    top = ring_point(cx, cy, radii, ang, 0.082, BELT_BOT - 0.030)
+    TILT = 0.046  # the case leans out with the skirt's flare
     out = Vector((math.sin(ang), -math.cos(ang), 0))
     side = Vector((math.cos(ang), math.sin(ang), 0))
     W, H, D = 0.056, 0.074, 0.010

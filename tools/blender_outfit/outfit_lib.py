@@ -120,7 +120,14 @@ class MeshBuilder:
                 else:
                     self.add_face(quad, key, uv, **mat_kw)
 
-    def build(self, merge=1e-6):
+    def build(self, merge=1e-6, keep=None):
+        """keep(centroid) -> bool drops faces (e.g. to cut an opening) before the mesh is made."""
+        if keep is not None:
+            kept = [(f, m, uv) for f, m, uv in zip(self.faces, self.mats, self.uvs)
+                    if keep(sum((self.verts[i] for i in f), Vector((0, 0, 0))) / len(f))]
+            self.faces = [k[0] for k in kept]
+            self.mats = [k[1] for k in kept]
+            self.uvs = [k[2] for k in kept]
         me = bpy.data.meshes.new(self.name)
         me.from_pydata([tuple(v) for v in self.verts], [], self.faces)
         me.update()
@@ -138,6 +145,8 @@ class MeshBuilder:
         if merge:
             bm = bmesh.new()
             bm.from_mesh(me)
+            loose = [v for v in bm.verts if not v.link_faces]
+            bmesh.ops.delete(bm, geom=loose, context='VERTS')
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=merge)
             bm.to_mesh(me)
             bm.free()
