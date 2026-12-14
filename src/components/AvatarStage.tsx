@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Monitor, Smartphone, Maximize2, X, User, EyeOff, Layers, Sparkles } from 'lucide-react';
+import { Monitor, Smartphone, Maximize2, X, User, EyeOff, Layers, Sparkles, Box } from 'lucide-react';
 import { Live2DStageCanvas } from '../live2d/Live2DStageCanvas';
+import { VrmStageCanvas } from '../vrm/VrmStageCanvas';
 import { ProgramMonitor } from './ProgramMonitor';
 import type { Live2DStudioSettings } from '../live2d/types';
 import {
@@ -161,7 +162,7 @@ export function AvatarStage({
 
   const isFullscreen = fullscreenMode !== 'none';
   const effectiveVariant: AvatarVariant =
-    avatarEngine === 'live2d-webgl2'
+    avatarEngine !== '2d-pose'
       ? 'upper'
       : avatarPose !== 'normal'
         ? 'full'
@@ -398,6 +399,16 @@ export function AvatarStage({
                 <Sparkles size={13} />
                 <span>Live2D (WebGL2)</span>
               </button>
+              <button
+                id="btn-engine-vrm3d"
+                type="button"
+                className={`render-mode-btn is-vrm3d ${avatarEngine === 'vrm-3d' ? 'is-active' : ''}`}
+                onClick={() => onAvatarEngineChange('vrm-3d')}
+                title="3D (VRM) モード（Three.js + three-vrm 3Dアバター）"
+              >
+                <Box size={13} />
+                <span>3D</span>
+              </button>
             </div>
 
             {/* Responsive Single-Monitor Tabs (visible on 16:9 mode or mobile < 1024px) */}
@@ -510,7 +521,9 @@ export function AvatarStage({
                       ? 'avatar: hidden'
                       : avatarEngine === 'live2d-webgl2'
                         ? `webgl2: ${avatarPose} / ${live2dCameraPreset}`
-                        : debugAssetLabel}
+                        : avatarEngine === 'vrm-3d'
+                          ? `vrm3d: ${avatarPose} / ${live2dCameraPreset}`
+                          : debugAssetLabel}
                   </span>
                 </div>
               </div>
@@ -524,7 +537,7 @@ export function AvatarStage({
                 data-engine={avatarEngine}
                 data-expression={expressionMode}
                 data-pose={avatarPose}
-                data-variant={avatarEngine === 'live2d-webgl2' ? live2dCameraPreset : effectiveVariant}
+                data-variant={avatarEngine !== '2d-pose' ? live2dCameraPreset : effectiveVariant}
                 data-sprite={activeSprite}
                 data-bg-mode={backgroundMode}
                 data-recording={isFullscreen ? 'true' : 'false'}
@@ -602,7 +615,7 @@ export function AvatarStage({
             </div>
           )}
 
-          {/* Avatar Layer: Hybrid Full-Body Live2D (WebGL2) OR Independent 2D Pose-Swap Mode */}
+          {/* Avatar Layer: Live2D (WebGL2) OR 3D (VRM) OR Independent 2D Pose-Swap Mode */}
           {avatarEngine === 'live2d-webgl2' ? (
             <div
               className={`avatar-live2d-stage-wrap ${avatarVisible ? '' : 'is-avatar-hidden'}`}
@@ -621,6 +634,27 @@ export function AvatarStage({
                 isTalking={isTalking}
                 volume={volume}
                 settings={live2dSettings}
+                onCanvasReady={onLive2DCanvasReady}
+              />
+            </div>
+          ) : avatarEngine === 'vrm-3d' ? (
+            <div
+              className={`avatar-live2d-stage-wrap ${avatarVisible ? '' : 'is-avatar-hidden'}`}
+              data-engine="vrm-3d"
+              data-pose={avatarPose}
+              data-camera={live2dCameraPreset}
+              aria-hidden={!avatarVisible}
+            >
+              <VrmStageCanvas
+                aspectRatio={aspectRatio}
+                avatarPose={avatarPose}
+                cameraPreset={live2dCameraPreset}
+                scale={scale / 100}
+                offsetY={offsetY}
+                expressionMode={expressionMode}
+                isTalking={isTalking}
+                volume={volume}
+                showHat={true}
                 onCanvasReady={onLive2DCanvasReady}
               />
             </div>

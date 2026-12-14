@@ -574,7 +574,7 @@ export default function App() {
   const handleAvatarEngineChange = useCallback(
     (engine: AvatarEngineMode) => {
       setAvatarEngine(engine);
-      if (engine === 'live2d-webgl2') {
+      if (engine === 'live2d-webgl2' || engine === 'vrm-3d') {
         setScale(100);
         setOffsetY(0);
       } else {

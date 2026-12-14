@@ -279,7 +279,7 @@ export interface TitleTelopSettings {
 
 export const EPISODE_INTRO_DURATION_MS = 4000;
 
-export type AvatarEngineMode = '2d-pose' | 'live2d-webgl2';
+export type AvatarEngineMode = '2d-pose' | 'live2d-webgl2' | 'vrm-3d';
 
 export type AvatarPose = 'normal' | 'point' | 'guts' | 'think';
 

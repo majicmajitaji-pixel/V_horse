@@ -27,6 +27,7 @@ import {
   FileText,
   Film,
   SkipForward,
+  Box,
 } from 'lucide-react';
 import { AivisTtsSection } from './AivisTtsSection';
 import { ScenePresetsSection } from './ScenePresetsSection';
@@ -486,7 +487,7 @@ export function ControlPanel({
           </button>
         </div>
 
-        {/* Independent Engine Switcher: 2D Pose Mode vs Live2D (WebGL2) Mode */}
+        {/* Independent Engine Switcher: 2D Pose vs Live2D (WebGL2) vs 3D (VRM) */}
         <div className="engine-mode-switch" role="group" aria-label="表示モード切替">
           <button
             id="btn-panel-engine-2d"
@@ -495,7 +496,7 @@ export function ControlPanel({
             onClick={() => onAvatarEngineChange('2d-pose')}
           >
             <Layers size={13} />
-            <span>2Dポーズモード</span>
+            <span>2Dポーズ</span>
           </button>
           <button
             id="btn-panel-engine-live2d"
@@ -504,7 +505,16 @@ export function ControlPanel({
             onClick={() => onAvatarEngineChange('live2d-webgl2')}
           >
             <Sparkles size={13} />
-            <span>Live2D (WebGL2)</span>
+            <span>Live2D</span>
+          </button>
+          <button
+            id="btn-panel-engine-vrm3d"
+            type="button"
+            className={`engine-mode-btn is-vrm3d ${avatarEngine === 'vrm-3d' ? 'is-active' : ''}`}
+            onClick={() => onAvatarEngineChange('vrm-3d')}
+          >
+            <Box size={13} />
+            <span>3D</span>
           </button>
         </div>
 
