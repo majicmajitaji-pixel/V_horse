@@ -429,8 +429,11 @@ export function useStageRecorder(
           ctx.fillRect(0, 0, W, H);
         }
 
-        // 2. Avatar Layer: Hybrid Full-Body Live2D (WebGL2) Canvas OR Natural 2D Standing Pose Sprites
-        if (cur.avatarVisible && cur.avatarEngine === 'live2d-webgl2') {
+        // 2. Avatar Layer: Live2D (WebGL2) / 3D (VRM) WebGL Canvas OR Natural 2D Standing Pose Sprites
+        if (
+          cur.avatarVisible &&
+          (cur.avatarEngine === 'live2d-webgl2' || cur.avatarEngine === 'vrm-3d')
+        ) {
           const glCanvas = live2dCanvasRef?.current;
           if (glCanvas && glCanvas.width > 0 && glCanvas.height > 0) {
             ctx.drawImage(glCanvas, 0, 0, W, H);

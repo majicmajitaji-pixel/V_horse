@@ -26,6 +26,7 @@ import { inspectAudioFile, inspectOverlayFile } from './utils/mediaInspect';
 import {
   createDefaultScenePresets,
   loadInitialScenePresets,
+  sanitizeAvatarEngine,
   saveScenePresetsToStorage,
 } from './utils/scenePresets';
 import { exportMergedTimelineVideo } from './utils/videoExporter';
@@ -69,6 +70,27 @@ const FLIPS_STORAGE_KEY = 'vhorse_flips_v1';
 const PREDICTION_STORAGE_KEY = 'vhorse_prediction_v1';
 const MOTION_STRENGTH_STORAGE_KEY = 'vhorse_motion_strength_v1';
 const LIVE2D_SETTINGS_STORAGE_KEY = 'vhorse_live2d_settings_v1';
+const AVATAR_ENGINE_STORAGE_KEY = 'vhorse_avatar_engine_v1';
+
+function loadInitialAvatarEngine(): AvatarEngineMode {
+  if (typeof window === 'undefined') return '2d-pose';
+  try {
+    const raw = window.localStorage.getItem(AVATAR_ENGINE_STORAGE_KEY);
+    if (!raw) return '2d-pose';
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (typeof parsed === 'string') return sanitizeAvatarEngine(parsed);
+      if (parsed && typeof parsed === 'object' && 'avatarEngine' in parsed) {
+        return sanitizeAvatarEngine((parsed as { avatarEngine?: unknown }).avatarEngine);
+      }
+      return '2d-pose';
+    } catch {
+      return sanitizeAvatarEngine(raw);
+    }
+  } catch {
+    return '2d-pose';
+  }
+}
 
 function loadInitialMotionStrength(): number {
   if (typeof window === 'undefined') return 100;
@@ -273,7 +295,7 @@ export default function App() {
   const [studioMode, setStudioMode] = useState<StudioMode>('live');
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
   const [avatarVisible, setAvatarVisible] = useState<boolean>(true);
-  const [avatarEngine, setAvatarEngine] = useState<AvatarEngineMode>('2d-pose');
+  const [avatarEngine, setAvatarEngine] = useState<AvatarEngineMode>(loadInitialAvatarEngine);
   const [live2dSettings, setLive2DSettings] = useState<Live2DStudioSettings>(
     loadInitialLive2DSettings,
   );
@@ -287,8 +309,12 @@ export default function App() {
   // 3-Angle Camera Preset + Native Asset Variant + Fine Tuning
   const [activeCameraPreset, setActiveCameraPreset] = useState<CameraPreset | null>('full');
   const [avatarVariant, setAvatarVariant] = useState<AvatarVariant>(CAMERA_PRESETS.full.variant);
-  const [scale, setScale] = useState<number>(CAMERA_PRESETS.full.framing.scale);
-  const [offsetY, setOffsetY] = useState<number>(CAMERA_PRESETS.full.framing.offsetY);
+  const [scale, setScale] = useState<number>(() =>
+    loadInitialAvatarEngine() === '2d-pose' ? CAMERA_PRESETS.full.framing.scale : 100,
+  );
+  const [offsetY, setOffsetY] = useState<number>(() =>
+    loadInitialAvatarEngine() === '2d-pose' ? CAMERA_PRESETS.full.framing.offsetY : 0,
+  );
   const [isSliderDragging, setIsSliderDragging] = useState<boolean>(false);
 
   // Backgrounds & Fullscreen
@@ -570,6 +596,15 @@ export default function App() {
       // Ignore storage errors
     }
   }, [live2dSettings]);
+
+  // Persist selected avatar engine (2d-pose / live2d-webgl2 / vrm-3d) to localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(AVATAR_ENGINE_STORAGE_KEY, JSON.stringify(avatarEngine));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [avatarEngine]);
 
   const handleAvatarEngineChange = useCallback(
     (engine: AvatarEngineMode) => {
@@ -1410,7 +1445,7 @@ export default function App() {
     return {
       avatarVisible,
       avatarEngine,
-      cameraPreset: avatarEngine === 'live2d-webgl2' ? live2dCameraPreset : activeCameraPreset,
+      cameraPreset: avatarEngine !== '2d-pose' ? live2dCameraPreset : activeCameraPreset,
       avatarVariant,
       scale,
       offsetY,
@@ -1454,7 +1489,7 @@ export default function App() {
     (preset: ScenePreset) => {
       const snap = preset.snapshot;
       setAvatarVisible(snap.avatarVisible);
-      setAvatarEngine(snap.avatarEngine);
+      setAvatarEngine(sanitizeAvatarEngine(snap.avatarEngine));
       if (snap.cameraPreset) {
         setLive2DCameraPreset(snap.cameraPreset);
       }

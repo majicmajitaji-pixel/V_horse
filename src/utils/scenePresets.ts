@@ -132,6 +132,13 @@ function isValidSnapshot(raw: unknown): raw is ScenePresetSnapshot {
   );
 }
 
+export function sanitizeAvatarEngine(raw: unknown): ScenePresetSnapshot['avatarEngine'] {
+  if (raw === 'live2d-webgl2' || raw === 'vrm-3d' || raw === '2d-pose') {
+    return raw;
+  }
+  return '2d-pose';
+}
+
 export function loadInitialScenePresets(): ScenePreset[] {
   if (typeof window === 'undefined') return createDefaultScenePresets();
   try {
@@ -154,10 +161,7 @@ export function loadInitialScenePresets(): ScenePreset[] {
           name: (item as ScenePreset).name.trim() || '無題の演出',
           snapshot: {
             avatarVisible: (item as ScenePreset).snapshot.avatarVisible,
-            avatarEngine:
-              (item as ScenePreset).snapshot.avatarEngine === 'live2d-webgl2'
-                ? 'live2d-webgl2'
-                : '2d-pose',
+            avatarEngine: sanitizeAvatarEngine((item as ScenePreset).snapshot.avatarEngine),
             cameraPreset: (item as ScenePreset).snapshot.cameraPreset ?? null,
             avatarVariant: (item as ScenePreset).snapshot.avatarVariant ?? 'full',
             scale: Math.max(55, Math.min(220, Math.round((item as ScenePreset).snapshot.scale))),
@@ -204,6 +208,7 @@ export function summarizeScenePreset(snap: ScenePresetSnapshot): string[] {
     tags.push('キャラOFF');
   } else {
     if (snap.avatarEngine === 'live2d-webgl2') tags.push('Live2D');
+    else if (snap.avatarEngine === 'vrm-3d') tags.push('3D');
     const poseLabel: Record<ScenePresetSnapshot['avatarPose'], string> = {
       normal: snap.expressionMode === 'happy' ? '笑顔' : snap.expressionMode === 'thinking' ? '考え顔' : '通常',
       point: '指差し',
