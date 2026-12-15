@@ -12,11 +12,11 @@ const BASE_URL = import.meta.env.BASE_URL.endsWith('/')
   : `${import.meta.env.BASE_URL}/`;
 export const VRM_MODEL_URL = `${BASE_URL}avatar/vrm/V_horse_avatar.vrm`;
 
-// Camera framing per preset: [camera position, look-at target] in metres (model is ~1.64 m tall with the helmet).
+// Camera framing per preset: [camera position, look-at target] in metres (model is ~1.65 m tall with the helmet).
 const CAMERA_VIEWS: Record<CameraPreset, { pos: [number, number, number]; look: [number, number, number] }> = {
-  full: { pos: [0, 0.95, 3.1], look: [0, 0.85, 0] },
+  full: { pos: [0, 0.94, 3.35], look: [0, 0.84, 0] },
   upper: { pos: [0, 1.33, 1.5], look: [0, 1.29, 0] },
-  face: { pos: [0, 1.46, 0.75], look: [0, 1.45, 0] },
+  face: { pos: [0, 1.46, 0.92], look: [0, 1.45, 0] },
 };
 
 // ExpressionMode -> VRM expression weights. 'thinking' is a custom expression baked into the model;
@@ -65,6 +65,8 @@ export function VrmStageCanvas(props: VrmStageCanvasProps) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    setStatus('loading');
+    setErrorMsg(null);
     // preserveDrawingBuffer lets the recorder (canvas.captureStream / drawImage) read frames.
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -86,7 +88,10 @@ export function VrmStageCanvas(props: VrmStageCanvasProps) {
     loader.load(
       VRM_MODEL_URL,
       (gltf) => {
-        if (disposed) return;
+        if (disposed) {
+          VRMUtils.deepDispose(gltf.scene);
+          return;
+        }
         vrm = gltf.userData.vrm as VRM;
         VRMUtils.removeUnnecessaryVertices(gltf.scene);
         VRMUtils.rotateVRM0(vrm);
@@ -100,6 +105,7 @@ export function VrmStageCanvas(props: VrmStageCanvasProps) {
       },
       undefined,
       (err) => {
+        if (disposed) return;
         setStatus('error');
         setErrorMsg(err instanceof Error ? err.message : String(err));
       },
