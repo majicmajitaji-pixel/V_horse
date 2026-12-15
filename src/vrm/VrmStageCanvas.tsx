@@ -29,13 +29,14 @@ const EXPRESSIONS: Record<ExpressionMode, Partial<Record<FaceKey, number>>> = {
   thinking: { thinking: 1 },
 };
 
-// AvatarPose -> rough arm poses (normalized bone euler angles, radians). Tune freely.
+// AvatarPose -> anatomical arm poses (VRM 1.0 normalized bone XYZ euler angles, radians).
+// Note: Right arm points along -X (elbow bends forward with +Y); left arm points along +X (elbow bends forward with -Y).
 type ArmPose = { lUpper: [number, number, number]; rUpper: [number, number, number]; lLower: [number, number, number]; rLower: [number, number, number] };
 const ARM_POSES: Record<AvatarPose, ArmPose> = {
-  normal: { lUpper: [0, 0, -1.2], rUpper: [0, 0, 1.2], lLower: [0, 0, -0.15], rLower: [0, 0, 0.15] },
-  point: { lUpper: [0, 0, -1.2], rUpper: [0, -0.9, 0.15], lLower: [0, 0, -0.15], rLower: [0, -0.2, 0] },
-  guts: { lUpper: [0, 0, -1.2], rUpper: [0, 0, -0.5], lLower: [0, 0, -0.15], rLower: [0, 0, -1.5] },
-  think: { lUpper: [0, 0, -1.2], rUpper: [0, -0.4, 1.1], lLower: [0, 0, -0.15], rLower: [0, -2.2, 0] },
+  normal: { lUpper: [0, 0, -1.2], rUpper: [0, 0, 1.2], lLower: [0, -0.15, -0.1], rLower: [0, 0.15, 0.1] },
+  point: { lUpper: [0, 0, -1.2], rUpper: [-0.56, -0.31, 1.12], lLower: [0, -0.15, -0.1], rLower: [0, 2.02, 0] },
+  guts: { lUpper: [-0.54, 0.31, -1.17], rUpper: [-0.54, -0.31, 1.17], lLower: [0, -2.1, 0], rLower: [0, 2.1, 0] },
+  think: { lUpper: [0, 0, -1.2], rUpper: [-0.57, 0.23, 1.23], lLower: [0, -0.15, -0.1], rLower: [0, 2.32, 0] },
 };
 
 interface VrmStageCanvasProps {
