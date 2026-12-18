@@ -87,6 +87,7 @@ export interface UseAivisTtsResult {
   isLoadingSpeakers: boolean;
   isSynthesizing: boolean;
   isPlayingTts: boolean;
+  analyser: AnalyserNode | null;
   ttsVolume: number; // 0..100
   ttsAudioStream: MediaStream | null;
   ensureAudioStream: () => MediaStream | null;
@@ -753,6 +754,7 @@ export function useAivisTts(): UseAivisTtsResult {
     isLoadingSpeakers,
     isSynthesizing,
     isPlayingTts,
+    analyser: isPlayingTts ? analyserRef.current : null,
     ttsVolume,
     ttsAudioStream: mediaDestRef.current?.stream ?? null,
     ensureAudioStream,

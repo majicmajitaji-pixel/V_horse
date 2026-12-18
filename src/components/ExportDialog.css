@@ -1,0 +1,29 @@
+.export-dialog {
+  margin: auto;
+  width: min(440px, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 24px;
+  border-radius: 16px;
+  background: #131e1a;
+  color: #f4faf7;
+  border: 1px solid #3b5348;
+  font: 14px/1.55 var(--font-sans);
+}
+.export-dialog::backdrop { background: #040a08bf; }
+.export-dialog h2 { margin: 0; font-size: 20px; }
+.export-dialog p { margin: 10px 0; color: #bacac2; font-size: 13px; }
+.export-dialog fieldset, .export-dialog footer {
+  display: flex; gap: 8px; margin: 16px 0 0; border: 0; padding: 0;
+}
+.export-dialog legend { margin-bottom: 6px; }
+.export-dialog button {
+  flex: 1; padding: 10px 3px; border-radius: 8px; cursor: pointer;
+  background: #192a23; border: 1px solid #41554c; color: inherit; font: inherit;
+}
+.export-dialog button:hover { border-color: #ff9bbd; }
+.export-dialog button[aria-pressed=true] { color: #ffbbd0; background: #412733; border-color: #ff85a2; }
+.export-dialog output { display: grid; gap: 4px; margin-top: 20px; padding: 14px; background: #0a1511; border-radius: 10px; }
+.export-dialog output b { font-size: 19px; color: #97efc4; }
+.export-dialog #btn-export-start { flex: 2; background: #ff91ad; color: #27111a; font-weight: 700; }
+.export-dialog button:disabled { opacity: .5; cursor: wait; }

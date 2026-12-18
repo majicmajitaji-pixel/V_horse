@@ -322,6 +322,10 @@ export interface ScenePresetSnapshot {
   scale: number;
   offsetY: number;
   avatarPose: AvatarPose;
+  mouth?: number;
+  fistSide?: FistSide;
+  pointDirection?: import('./vrm/pointing').PointDirection | null;
+  vrmFace?: import('./vrm/faces').Face | null;
   expressionMode: ExpressionMode;
   backgroundMode: BackgroundMode;
   predictionVisible: boolean;
@@ -345,3 +349,6 @@ export interface ScenePreset {
 
 
 
+
+// Viewer-relative side for the 3D celebration pose.
+export type FistSide = 'both' | 'left' | 'right';

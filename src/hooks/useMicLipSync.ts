@@ -6,6 +6,7 @@ export interface ExternalAudioLevel {
 }
 
 interface UseMicLipSyncResult {
+  analyser: AnalyserNode | null;
   isMicActive: boolean;
   isDemoTalking: boolean;
   isTalking: boolean;
@@ -346,6 +347,7 @@ export function useMicLipSync(
   const mergedTalking = isTalking || isExternalTalking;
 
   return {
+    analyser: isMicActive ? analyserRef.current : null,
     isMicActive,
     isDemoTalking,
     isTalking: mergedTalking,

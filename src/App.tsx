@@ -1,3 +1,7 @@
+import { mouthPercent, type RaceAct } from './vrm/raceActs';
+import { directions } from './vrm/pointing';
+import { faceKeys, type Face } from './vrm/faces';
+import type { FistSide } from './types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Award, Film, Video } from 'lucide-react';
 import { AvatarStage, type ActiveMonitorTab, type FlipAnimDir } from './components/AvatarStage';
@@ -29,7 +33,8 @@ import {
   sanitizeAvatarEngine,
   saveScenePresetsToStorage,
 } from './utils/scenePresets';
-import { exportMergedTimelineVideo } from './utils/videoExporter';
+import { ExportDialog } from './components/ExportDialog';
+import { exportMergedTimelineVideo, type ExportSettings } from './utils/videoExporter';
 import {
   DEFAULT_LIVE2D_NECK_OFFSET,
   DEFAULT_LIVE2D_SETTINGS,
@@ -293,6 +298,8 @@ function formatExportTimestamp(): string {
 
 export default function App() {
   const [studioMode, setStudioMode] = useState<StudioMode>('live');
+  const [recordResolution, setRecordResolution] = useState<720 | 1080>(720);
+  const [recordMbps, setRecordMbps] = useState(4.5);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
   const [avatarVisible, setAvatarVisible] = useState<boolean>(true);
   const [avatarEngine, setAvatarEngine] = useState<AvatarEngineMode>(loadInitialAvatarEngine);
@@ -301,8 +308,12 @@ export default function App() {
   );
   const [live2dCameraPreset, setLive2DCameraPreset] = useState<CameraPreset>('full');
   const live2dCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [mouth, setMouth] = useState(100);
+  const [fistSide, setFistSide] = useState<FistSide>('both');
+  const [pointDirection, setPointDirection] = useState<import('./vrm/pointing').PointDirection | null>(null);
   const [avatarPose, setAvatarPose] = useState<AvatarPose>('normal');
   const [motionStrength, setMotionStrength] = useState<number>(loadInitialMotionStrength);
+  const [vrmFace, setVrmFace] = useState<Face | null>(null);
   const [expressionMode, setExpressionMode] = useState<ExpressionMode>('normal');
   const [threshold, setThreshold] = useState<number>(18);
 
@@ -416,6 +427,7 @@ export default function App() {
     null | { mode: 'all' } | { mode: 'single'; clipId: string }
   >(null);
 
+  const [confirmExport, setConfirmExport] = useState(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportProgress, setExportProgress] = useState<number>(0);
   const [exportStatus, setExportStatus] = useState<string>('');
@@ -431,6 +443,7 @@ export default function App() {
     isDemoTalking,
     isTalking,
     volume,
+    analyser: micAnalyser,
     error: micError,
     micStream,
     startMic,
@@ -667,6 +680,8 @@ export default function App() {
 
   const handleSelectPose = useCallback(
     (pose: AvatarPose) => {
+      setFistSide('both');
+      setPointDirection(null);
       setAvatarPose(pose);
       // In 2D Pose mode, ensure full-body variant is active when picking a special pose;
       // in Live2D mode, keep the user's current Q/W/E camera framing (unless zoomed on face-only)
@@ -691,6 +706,7 @@ export default function App() {
     stopVideoRecording,
   } = useStageRecorder(
     {
+      recordResolution, recordMbps,
       aspectRatio,
       backgroundMode,
       customBgUrl,
@@ -1191,7 +1207,8 @@ export default function App() {
     void clearEntireTimelineDb().catch(() => {});
   }, []);
 
-  const handleExportMergedVideo = useCallback(async () => {
+  const handleExportMergedVideo = useCallback(async (settings: ExportSettings) => {
+    setConfirmExport(false);
     const hasAnyMaterial =
       clips.length > 0 || overlayClips.length > 0 || a1Clips.length > 0 || a2Clips.length > 0;
     if (!hasAnyMaterial || isExporting) return;
@@ -1205,6 +1222,7 @@ export default function App() {
 
     try {
       const result = await exportMergedTimelineVideo({
+        settings,
         clips,
         overlayClips,
         a1Clips,
@@ -1227,7 +1245,7 @@ export default function App() {
       // Auto-trigger browser download
       const a = document.createElement('a');
       a.href = url;
-      a.download = `v-horse-short-${formatExportTimestamp()}.${result.ext}`;
+      a.download = `v-horse-${settings.aspect === '9:16' ? 'portrait' : 'landscape'}-${settings.resolution}p-${formatExportTimestamp()}.${result.ext}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1269,6 +1287,17 @@ export default function App() {
     },
     [avatarEngine],
   );
+
+  function applyRaceAct(act: RaceAct) {
+    setAvatarVisible(true);
+    selectCameraPreset(act.camera);
+    setAvatarPose(act.pose);
+    setPointDirection(act.pose === 'point' ? act.direction : null);
+    setFistSide(act.pose === 'guts' ? act.side : 'both');
+    setExpressionMode('normal');
+    setVrmFace(act.face);
+    setMouth(act.mouth);
+  }
 
   const handleScaleChange = useCallback((value: number) => {
     setActiveCameraPreset(null);
@@ -1451,6 +1480,8 @@ export default function App() {
       offsetY,
       avatarPose,
       expressionMode,
+      ...(avatarEngine === 'vrm-3d' ? { pointDirection, fistSide, mouth } : {}),
+      vrmFace: avatarEngine === 'vrm-3d' ? vrmFace : null,
       backgroundMode,
       predictionVisible: prediction.visible,
       predictionFontScale: prediction.fontScale ?? 100,
@@ -1472,6 +1503,10 @@ export default function App() {
     scale,
     offsetY,
     avatarPose,
+    vrmFace,
+    pointDirection,
+    fistSide,
+    mouth,
     expressionMode,
     backgroundMode,
     prediction.visible,
@@ -1497,8 +1532,13 @@ export default function App() {
       setAvatarVariant(snap.avatarVariant);
       setScale(snap.scale);
       setOffsetY(snap.offsetY);
+      setFistSide(snap.fistSide === 'left' || snap.fistSide === 'right' ? snap.fistSide : 'both');
+      setPointDirection(snap.pointDirection && Object.hasOwn(directions, snap.pointDirection)
+        ? snap.pointDirection : null);
+      setMouth(mouthPercent(snap.mouth));
       setAvatarPose(snap.avatarPose);
       setExpressionMode(snap.expressionMode);
+      setVrmFace(snap.vrmFace && faceKeys.includes(snap.vrmFace) ? snap.vrmFace : null);
       setBackgroundMode(snap.backgroundMode);
 
       setPrediction((prev) => ({
@@ -1636,6 +1676,7 @@ export default function App() {
       }
 
       const keyLower = event.key.toLowerCase();
+      if (['1', '2', '3'].includes(event.key)) setVrmFace(null);
       if (event.key === '1') {
         setExpressionMode('normal');
       } else if (event.key === '2') {
@@ -1835,6 +1876,7 @@ export default function App() {
           studioMode={studioMode}
           aspectRatio={aspectRatio}
           onAspectRatioChange={setAspectRatio}
+          recordResolution={recordResolution}
           avatarVisible={avatarVisible}
           onToggleAvatarVisible={() => setAvatarVisible((prev) => !prev)}
           avatarEngine={avatarEngine}
@@ -1842,8 +1884,13 @@ export default function App() {
           live2dSettings={live2dSettings}
           live2dCameraPreset={live2dCameraPreset}
           onLive2DCanvasReady={handleLive2DCanvasReady}
+          fistSide={fistSide}
+          pointDirection={pointDirection}
           avatarPose={avatarPose}
           motionStrength={motionStrength}
+          mouth={mouth}
+          speechAnalyser={tts.analyser && tts.ttsVolume >= volume ? tts.analyser : micAnalyser}
+          vrmFace={vrmFace}
           expressionMode={expressionMode}
           avatarVariant={avatarVariant}
           activeSprite={activeSprite}
@@ -1883,6 +1930,13 @@ export default function App() {
 
         {!isFullscreen && (
           <ControlPanel
+            recordResolution={recordResolution}
+            recordMbps={recordMbps}
+            onRecordResolution={value => {
+              setRecordResolution(value);
+              setRecordMbps(value === 720 ? 4.5 : 9);
+            }}
+            onRecordMbps={setRecordMbps}
             studioMode={studioMode}
             onStudioModeChange={setStudioMode}
             scenePresets={scenePresets}
@@ -1906,9 +1960,28 @@ export default function App() {
             onResetLive2DNeckOffset={handleResetLive2DNeckOffset}
             avatarPose={avatarPose}
             onSelectPose={handleSelectPose}
+            fistSide={fistSide}
+            pointDirection={pointDirection}
+            onRaceAct={applyRaceAct}
+            mouth={mouth}
+            onMouth={setMouth}
+            onFistSide={(side) => {
+              setFistSide(side);
+              setPointDirection(null);
+              setAvatarPose('guts');
+            }}
+            onPointDirection={(direction) => {
+              setPointDirection(direction);
+              setAvatarPose('point');
+            }}
             motionStrength={motionStrength}
             onMotionStrengthChange={setMotionStrength}
             expressionMode={expressionMode}
+            vrmFace={vrmFace}
+            onVrmFace={(face) => {
+              setExpressionMode('normal');
+              setVrmFace(face);
+            }}
             onExpressionChange={setExpressionMode}
             activeCameraPreset={activeCameraPreset}
             onSelectCameraPreset={selectCameraPreset}
@@ -2022,13 +2095,22 @@ export default function App() {
           exportError={exportError}
           mergedVideoUrl={mergedVideoUrl}
           mergedVideoExt={mergedVideoExt}
-          onExportMerged={() => void handleExportMergedVideo()}
+          onExportMerged={() => {
+            setIsTimelinePlaying(false);
+            setConfirmExport(true);
+          }}
           onCancelExport={handleCancelExport}
           isCollapsed={isTimelineCollapsed}
           onToggleCollapsed={() => setIsTimelineCollapsed((prev) => !prev)}
           isMobileVisible={mobileTab === 'timeline'}
           shortcutsEnabled={!isFullscreen && previewState === null}
         />
+      )}
+
+      {confirmExport && (
+        <ExportDialog clips={clips} overlays={overlayClips} fallback={aspectRatio}
+          duration={timelineTotalDuration} onCancel={() => setConfirmExport(false)}
+          onStart={settings => void handleExportMergedVideo(settings)} />
       )}
 
       {canOpenPreview && previewState && (

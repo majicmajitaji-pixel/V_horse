@@ -21,11 +21,13 @@ import {
   type TitleFontStyle,
   type TitleTelopSettings,
 } from '../types';
-import { pickPreferredVideoMime } from '../utils/videoExporter';
+import { exportSize, pickPreferredVideoMime } from '../utils/videoExporter';
 import { splitMagicalTwoLines } from '../utils/magicalTextFit';
 import { computeAvatarSwayMotion, POSE_CROSSFADE_MS } from '../utils/avatarSwayMotion';
 
 export interface StageRecorderState {
+  recordResolution: 720 | 1080;
+  recordMbps: number;
   aspectRatio: AspectRatio;
   backgroundMode: BackgroundMode;
   customBgUrl: string | null;
@@ -237,7 +239,7 @@ export function useStageRecorder(
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const captureRef = useRef<MediaStream | null>(null);
   const prevTalkingRef = useRef(false);
   const bounceStartRef = useRef(-10000);
   const prevPoseRef = useRef<AvatarPose>(state.avatarPose);
@@ -327,10 +329,13 @@ export function useStageRecorder(
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
     }
+    captureRef.current?.getTracks().forEach(track => track.stop());
+    captureRef.current = null;
     setIsRecordingVideo(false);
   }, []);
 
   const startVideoRecording = useCallback(() => {
+    if (mediaRecorderRef.current) return;
     setRecorderError(null);
     if (!isSupported) {
       setRecorderError(
@@ -345,15 +350,19 @@ export function useStageRecorder(
       const H = s.aspectRatio === '9:16' ? 1280 : 720;
 
       const canvas = document.createElement('canvas');
-      canvas.width = W;
-      canvas.height = H;
+      const size = exportSize({ aspect: s.aspectRatio, resolution: s.recordResolution });
+      canvas.width = size.width;
+      canvas.height = size.height;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         setRecorderError('録画用キャンバスの初期化に失敗しました。');
         return;
       }
 
+      // Keep overlay geometry in 720p units. Rasterize directly at capture resolution.
+      ctx.scale(size.width / W, size.height / H);
       const startTime = performance.now();
+      let nextFrame = startTime;
 
       const resolvePoseImage = (
         pose: AvatarPose,
@@ -371,6 +380,11 @@ export function useStageRecorder(
       };
 
       const drawFrame = (now: number) => {
+        if (now + 1 < nextFrame) {
+          rafRef.current = requestAnimationFrame(drawFrame);
+          return;
+        }
+        nextFrame = Math.max(nextFrame + 1000 / 30, now + 1000 / 60);
         const cur = stateRef.current;
         const t = (now - startTime) / 1000;
 
@@ -958,6 +972,7 @@ export function useStageRecorder(
       drawFrame(performance.now());
 
       const canvasStream = canvas.captureStream(30);
+      captureRef.current = canvasStream;
       const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
 
       // Mix microphone + AivisSpeech TTS into a single continuous audio track
@@ -1002,21 +1017,27 @@ export function useStageRecorder(
       }
 
       const combinedStream = new MediaStream(tracks);
-      const { mimeType, ext } = pickPreferredVideoMime();
-      const recorder = mimeType
-        ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 4_500_000 })
-        : new MediaRecorder(combinedStream);
-
-      chunksRef.current = [];
+      const { mimeType, ext } = pickPreferredVideoMime(s.recordResolution);
+      const recorder = new MediaRecorder(combinedStream, {
+        mimeType, videoBitsPerSecond: s.recordMbps * 1_000_000,
+      });
+      const chunks: Blob[] = [];
+      recorder.onerror = () => {
+        setRecorderError('録画が中断されました。空き容量を確認し、収録設定を下げてください。');
+        stopVideoRecording();
+      };
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) {
-          chunksRef.current.push(ev.data);
+          chunks.push(ev.data);
         }
       };
 
       recorder.onstop = () => {
-        const finalMime = mimeType || 'video/webm';
-        const blob = new Blob(chunksRef.current, { type: finalMime });
+        if (rafRef.current !== null) stopVideoRecording();
+        mediaRecorderRef.current = null;
+        const finalMime = recorder.mimeType || mimeType || 'video/webm';
+        const blob = new Blob(chunks, { type: finalMime });
+        chunks.length = 0;
         const duration = Math.max(
           0.3,
           Math.round(((performance.now() - recStartWallRef.current) / 1000) * 10) / 10,
@@ -1028,6 +1049,10 @@ export function useStageRecorder(
         }
         canvasStream.getTracks().forEach((t) => t.stop());
 
+        if (!blob.size) {
+          setRecorderError('録画データを取得できませんでした。');
+          return;
+        }
         const url = URL.createObjectURL(blob);
         setLastRecordedUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
@@ -1048,15 +1073,18 @@ export function useStageRecorder(
 
       mediaRecorderRef.current = recorder;
       recStartWallRef.current = performance.now();
-      recorder.start(250);
+      recorder.start(1000);
       setElapsedSec(0);
       setIsRecordingVideo(true);
 
       timerRef.current = window.setInterval(() => {
-        setElapsedSec((prev) => prev + 1);
+        setElapsedSec(Math.floor((performance.now() - recStartWallRef.current) / 1000));
       }, 1000);
     } catch {
       stopVideoRecording();
+      mediaRecorderRef.current = null;
+      void mixAudioCtxRef.current?.close().catch(() => {});
+      mixAudioCtxRef.current = null;
       setRecorderError(
         'クリップ録画の開始に失敗しました。スマホの画面収録機能もお試しいただけます。',
       );

@@ -1,3 +1,4 @@
+import type { FistSide } from '../types';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Monitor, Smartphone, Maximize2, X, User, EyeOff, Layers, Sparkles, Box } from 'lucide-react';
 import { Live2DStageCanvas } from '../live2d/Live2DStageCanvas';
@@ -47,8 +48,13 @@ interface AvatarStageProps {
   live2dSettings: Live2DStudioSettings;
   live2dCameraPreset: CameraPreset;
   onLive2DCanvasReady: (canvas: HTMLCanvasElement | null) => void;
+  fistSide: FistSide;
+  pointDirection: import('../vrm/pointing').PointDirection | null;
   avatarPose: AvatarPose;
   motionStrength: number;
+  mouth: number;
+  speechAnalyser: AnalyserNode | null;
+  vrmFace: import('../vrm/faces').Face | null;
   expressionMode: ExpressionMode;
   avatarVariant: AvatarVariant;
   activeSprite: AvatarSpriteKey;
@@ -74,6 +80,7 @@ interface AvatarStageProps {
   // Dual-monitor (Source + Program) props
   activeMonitor: ActiveMonitorTab;
   onActiveMonitorChange: (tab: ActiveMonitorTab) => void;
+  recordResolution: 720 | 1080;
   isRecordingVideo: boolean;
   timelineClips: TimelineClip[];
   overlayClips: OverlayClip[];
@@ -98,8 +105,12 @@ export function AvatarStage({
   live2dSettings,
   live2dCameraPreset,
   onLive2DCanvasReady,
+  fistSide,
+  pointDirection,
   avatarPose,
   motionStrength,
+  mouth, speechAnalyser,
+  vrmFace,
   expressionMode,
   avatarVariant,
   activeSprite,
@@ -124,7 +135,7 @@ export function AvatarStage({
   onExitFullscreen,
   activeMonitor,
   onActiveMonitorChange,
-  isRecordingVideo,
+  recordResolution, isRecordingVideo,
   timelineClips,
   overlayClips,
   a1Clips,
@@ -362,6 +373,7 @@ export function AvatarStage({
                 id="btn-aspect-9-16"
                 type="button"
                 className={`aspect-btn ${aspectRatio === '9:16' ? 'is-active' : ''}`}
+                disabled={isRecordingVideo}
                 onClick={() => onAspectRatioChange('9:16')}
               >
                 <Smartphone size={15} />
@@ -371,6 +383,7 @@ export function AvatarStage({
                 id="btn-aspect-16-9"
                 type="button"
                 className={`aspect-btn ${aspectRatio === '16:9' ? 'is-active' : ''}`}
+                disabled={isRecordingVideo}
                 onClick={() => onAspectRatioChange('16:9')}
               >
                 <Monitor size={15} />
@@ -646,6 +659,13 @@ export function AvatarStage({
               aria-hidden={!avatarVisible}
             >
               <VrmStageCanvas
+                fullHD={recordResolution === 1080}
+                recording={isRecordingVideo}
+                mouth={mouth}
+                speechAnalyser={speechAnalyser}
+                vrmFace={vrmFace}
+                fistSide={fistSide}
+                pointDirection={pointDirection}
                 aspectRatio={aspectRatio}
                 avatarPose={avatarPose}
                 cameraPreset={live2dCameraPreset}

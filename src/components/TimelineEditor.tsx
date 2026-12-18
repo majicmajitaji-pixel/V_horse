@@ -1155,7 +1155,7 @@ export function TimelineEditor({
           >
             {isExporting ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
             <span>
-              {isExporting ? `書き出し中 ${exportProgress}%` : '1本の動画に結合して書き出し'}
+              {isExporting ? `書き出し中 ${exportProgress}%` : '書き出し設定…'}
             </span>
           </button>
 
@@ -1243,7 +1243,7 @@ export function TimelineEditor({
             {/* Left Track Headers Column */}
             <div className="nle-track-headers">
               <div className="nle-ruler-corner">
-                <span>SEQ 9:16 • 4TR</span>
+                <span>TIMELINE • 4TR</span>
               </div>
 
               {/* V2 Header (Overlay Image / Video) */}
@@ -1523,7 +1523,7 @@ export function TimelineEditor({
                 >
                   {v1Layouts.length === 0 ? (
                     <div className="nle-empty-lane-hint">
-                      <span>上部の「クリップ録画」で9:16素材を V1 に収録（端ドラッグでトリミング・再生ヘッドで分割）</span>
+                      <span>上部の「クリップ録画」で映像を V1 に収録（端ドラッグでトリミング・再生ヘッドで分割）</span>
                     </div>
                   ) : (
                     <>

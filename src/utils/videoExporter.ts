@@ -1,4 +1,5 @@
 import type {
+  AspectRatio,
   AudioTrackClip,
   OverlayClip,
   TimelineClip,
@@ -12,7 +13,18 @@ import {
   type LayerVisualTransform,
 } from './timelineEffects';
 
+export interface ExportSettings {
+  aspect: AspectRatio;
+  resolution: 720 | 1080;
+}
+
+export function exportSize({ aspect, resolution }: ExportSettings) {
+  const longEdge = resolution === 1080 ? 1920 : 1280;
+  return aspect === '9:16' ? { width: resolution, height: longEdge } : { width: longEdge, height: resolution };
+}
+
 export interface ExportTimelineOptions {
+  settings: ExportSettings;
   clips: TimelineClip[];
   overlayClips: OverlayClip[];
   a1Clips: AudioTrackClip[];
@@ -28,7 +40,7 @@ export interface ExportTimelineResult {
   mimeType: string;
 }
 
-export function pickPreferredVideoMime(): { mimeType: string; ext: string } {
+export function pickPreferredVideoMime(resolution: 720 | 1080 = 720): { mimeType: string; ext: string } {
   if (typeof MediaRecorder === 'undefined') {
     return { mimeType: '', ext: 'webm' };
   }
@@ -40,6 +52,10 @@ export function pickPreferredVideoMime(): { mimeType: string; ext: string } {
     { mimeType: 'video/webm;codecs=vp8,opus', ext: 'webm' },
     { mimeType: 'video/webm', ext: 'webm' },
   ];
+  // AVC level 3.0 cannot carry a full HD frame.
+  if (resolution === 1080) {
+    candidates.splice(0, 2, { mimeType: 'video/mp4;codecs=avc1.4d4028,mp4a.40.2', ext: 'mp4' });
+  }
   for (const c of candidates) {
     if (MediaRecorder.isTypeSupported(c.mimeType)) {
       return c;
@@ -210,9 +226,10 @@ function loadVideoElement(url: string, muted: boolean, initialSeekSec = 0): Prom
 /**
  * Render and merge all 4 Premiere-style tracks (V2 overlays + V1 main video with
  * cut transitions & video fades + A1 voice clips with audio fades + A2 BGM/SFX clips
- * with audio fades) into a single 9:16 video Blob.
+ * with audio fades) into a single video Blob.
  */
 export async function exportMergedTimelineVideo({
+  settings,
   clips,
   overlayClips,
   a1Clips,
@@ -247,8 +264,7 @@ export async function exportMergedTimelineVideo({
     throw new Error('書き出す素材がタイムラインにありません。V1・V2・A1・A2 のいずれかに素材を追加してください。');
   }
 
-  const W = 720;
-  const H = 1280;
+  const { width: W, height: H } = exportSize(settings);
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -586,9 +602,9 @@ export async function exportMergedTimelineVideo({
     ...mixDest.stream.getAudioTracks(),
   ]);
 
-  const { mimeType, ext } = pickPreferredVideoMime();
+  const { mimeType, ext } = pickPreferredVideoMime(settings.resolution);
   const recorder = mimeType
-    ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 4_800_000 })
+    ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: settings.resolution === 1080 ? 9_000_000 : 4_800_000 })
     : new MediaRecorder(combinedStream);
 
   const chunks: Blob[] = [];

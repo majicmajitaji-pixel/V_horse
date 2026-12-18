@@ -1,3 +1,7 @@
+import { raceActs, type RaceAct } from '../vrm/raceActs';
+import { faces, faceKeys, type Face } from '../vrm/faces';
+import type { FistSide } from '../types';
+import { directions, type PointDirection } from '../vrm/pointing';
 import { useRef, type ChangeEvent } from 'react';
 import {
   Mic,
@@ -77,10 +81,19 @@ interface ControlPanelProps {
   onResetLive2DManualAngles: () => void;
   onUpdateLive2DNeckOffset: (patch: Partial<Live2DStudioSettings['neckOffset']>) => void;
   onResetLive2DNeckOffset: () => void;
+  mouth: number;
+  onMouth: (value: number) => void;
+  onRaceAct: (act: RaceAct) => void;
+  fistSide: FistSide;
+  pointDirection: import('../vrm/pointing').PointDirection | null;
+  onFistSide: (side: FistSide) => void;
+  onPointDirection: (direction: PointDirection) => void;
   avatarPose: AvatarPose;
   onSelectPose: (pose: AvatarPose) => void;
   motionStrength: number;
   onMotionStrengthChange: (value: number) => void;
+  vrmFace: Face | null;
+  onVrmFace: (face: Face | null) => void;
   expressionMode: ExpressionMode;
   onExpressionChange: (mode: ExpressionMode) => void;
   activeCameraPreset: CameraPreset | null;
@@ -133,6 +146,10 @@ interface ControlPanelProps {
   onPlayEpisodeIntro: () => void;
   // Direct video / clip recording props
   isVideoRecordSupported: boolean;
+  recordResolution: 720 | 1080;
+  recordMbps: number;
+  onRecordResolution: (value: 720 | 1080) => void;
+  onRecordMbps: (value: number) => void;
   isRecordingVideo: boolean;
   recordedElapsedSec: number;
   recorderError: string | null;
@@ -188,10 +205,14 @@ export function ControlPanel({
   onResetLive2DManualAngles,
   onUpdateLive2DNeckOffset,
   onResetLive2DNeckOffset,
+  mouth, onMouth, onRaceAct,
+  fistSide, onFistSide,
+  pointDirection, onPointDirection,
   avatarPose,
   onSelectPose,
   motionStrength,
   onMotionStrengthChange,
+  vrmFace, onVrmFace,
   expressionMode,
   onExpressionChange,
   activeCameraPreset,
@@ -239,6 +260,7 @@ export function ControlPanel({
   isEpisodeIntroPlaying,
   onPlayEpisodeIntro,
   isVideoRecordSupported,
+  recordResolution, recordMbps, onRecordResolution, onRecordMbps,
   isRecordingVideo,
   recordedElapsedSec,
   recorderError,
@@ -335,6 +357,24 @@ export function ControlPanel({
             )}
           </div>
 
+          <fieldset disabled={isRecordingVideo} style={{ border: 0, padding: 0, margin: '8px 0', fontSize: 12 }}>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <label className="tts-field" style={{ flex: 1 }}>収録解像度
+                <select id="rec-size" value={recordResolution}
+                  onChange={e => onRecordResolution(e.target.value === '1080' ? 1080 : 720)}>
+                  <option value="720">720p</option>
+                  <option value="1080">1080p</option>
+                </select>
+              </label>
+              <label className="tts-field" style={{ flex: 1 }}>映像ビットレート
+                <select id="rec-rate" value={recordMbps} onChange={e => onRecordMbps(Number(e.target.value))}>
+                  {[3, 4.5, 6, 9, 12, 16].map(n => <option key={n} value={n}>{n} Mbps</option>)}
+                </select>
+              </label>
+            </div>
+            <div style={{ marginTop: 6 }}>30 fps目標 ・ 映像 約{Math.round(recordMbps * 7.5)} MB/分</div>
+            <small>長時間は720p・4.5 Mbps推奨。解像度を変えるとビットレートも切り替わります。</small>
+          </fieldset>
           <div className="video-studio-actions">
             <button
               id="btn-video-clean-fullscreen"
@@ -354,7 +394,7 @@ export function ControlPanel({
               disabled={!isVideoRecordSupported && !isRecordingVideo}
               title={
                 isVideoRecordSupported
-                  ? '9:16ステージ映像＋マイク/AivisSpeech音声を録画し、停止すると自動でタイムラインへ保存'
+                  ? 'ステージ映像＋マイク/AivisSpeech音声を録画し、停止すると自動でタイムラインへ保存'
                   : 'このブラウザは直接録画に非対応です（スマホ画面収録をご利用ください）'
               }
             >
@@ -518,6 +558,38 @@ export function ControlPanel({
           </button>
         </div>
 
+        {avatarEngine === 'vrm-3d' && (
+          <section className="rig-controls-box" aria-label="競馬予想の演技">
+            <div className="rig-sub-header">
+              <strong>競馬予想の演技</strong>
+              <span className="section-hint">フリップ・音声は維持</span>
+            </div>
+            <div className="body-action-grid">
+              {raceActs.map(act => {
+                const active = avatarVisible && avatarPose === act.pose && vrmFace === act.face
+                  && live2dCameraPreset === act.camera && scale === 100 && offsetY === 0
+                  && mouth === act.mouth && (act.pose !== 'point' || pointDirection === act.direction)
+                  && (act.pose !== 'guts' || fistSide === act.side);
+                const gesture = act.pose === 'point' ? directions[act.direction][2]
+                  : act.pose === 'guts' ? (act.side === 'both' ? '両手' : '片手')
+                  : act.pose === 'think' ? '思案' : act.camera === 'face' ? '顔アップ' : '上半身';
+                return (
+                  <button key={act.label} type="button" aria-pressed={active}
+                    className={`body-action-btn ${active ? 'is-active' : ''}`}
+                    onClick={() => onRaceAct(act)}>
+                    <span className="body-action-title">{act.label}</span>
+                    <span className="body-action-sub">{faces[act.face]} · {gesture}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <label>口パクの強さ {mouth}%
+              <input type="range" min="70" max="120" step="5" value={mouth}
+                onChange={event => onMouth(Number(event.target.value))} />
+            </label>
+          </section>
+        )}
+
         {/* Shared 4-Pose Switcher (Z / X / C / V) — works across 2D Pose, Live2D, and 3D (VRM) */}
         <div className="rig-controls-box">
           <div className="rig-intensity-block">
@@ -546,6 +618,41 @@ export function ControlPanel({
                 </button>
               ))}
             </div>
+            {avatarEngine === 'vrm-3d' && (
+              <div className="rig-intensity-block">
+                <div className="rig-sub-header">指差し方向（画面基準）</div>
+                <div className="body-action-grid" role="group" aria-label="指差し方向">
+                  {(Object.keys(directions) as PointDirection[]).map(key => {
+                    const active = avatarPose === 'point' && pointDirection === key;
+                    return (
+                      <button key={key} type="button" aria-pressed={active}
+                        className={`body-action-btn ${active ? 'is-active' : ''}`}
+                        onClick={() => onPointDirection(key)}>
+                        <span className="body-action-title">{directions[key][2]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <small>全身表示を推奨 · X で通常の指差し</small>
+                <div className="rig-sub-header">ガッツポーズ（画面基準）</div>
+                <div className="body-action-grid" role="group" aria-label="ガッツポーズ"
+                  style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                  {(['left', 'both', 'right'] as const).map(side => {
+                    const active = avatarPose === 'guts' && fistSide === side;
+                    return (
+                      <button key={side} type="button" aria-pressed={active}
+                        className={`body-action-btn ${active ? 'is-active' : ''}`}
+                        onClick={() => onFistSide(side)}>
+                        <span className="body-action-title">
+                          {{ left: '左だけ', both: '両手', right: '右だけ' }[side]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <small>通常顔なら自動で笑顔 · C で両手</small>
+              </div>
+            )}
           </div>
 
           {avatarEngine === 'live2d-webgl2' ? (
@@ -852,6 +959,23 @@ export function ControlPanel({
           <h2>表情モード</h2>
           <span className="section-hint">キー 1 / 2 / 3</span>
         </div>
+        {avatarEngine === 'vrm-3d' ? (
+          <div className="expression-grid" role="group" aria-label="3D表情">
+            <button type="button" style={{ gridColumn: '1 / -1' }}
+              className={`expr-btn ${!vrmFace && expressionMode === 'normal' ? 'is-active' : ''}`}
+              onClick={() => onVrmFace(null)}>1 · ポーズに連動</button>
+            {faceKeys.map(face => {
+              const active = (vrmFace ?? expressionMode) === face;
+              return (
+                <button key={face} type="button" data-face={face} aria-pressed={active}
+                  className={`expr-btn ${active ? 'is-active' : ''}`}
+                  onClick={() => onVrmFace(face)}>
+                  <span className="expr-title">{faces[face]}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
         <div className="expression-grid">
           <button
             id="btn-mode-normal"
@@ -889,6 +1013,7 @@ export function ControlPanel({
             <span className="expr-sub">真剣・分析顔</span>
           </button>
         </div>
+        )}
       </section>
 
       {/* 3. Microphone & Lip-Sync */}
