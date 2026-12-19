@@ -64,7 +64,9 @@ interface TimelineEditorProps {
   a1Clips: AudioTrackClip[];
   a2Clips: AudioTrackClip[];
   // Shared playhead, playback, selection & mixer
+  seekId: number;
   playheadSec: number;
+  onPlaybackFrame: (sec: number) => void;
   onPlayheadChange: (sec: number) => void;
   isPlaying: boolean;
   onIsPlayingChange: (playing: boolean) => void;
@@ -230,7 +232,9 @@ export function TimelineEditor({
   overlayClips,
   a1Clips,
   a2Clips,
+  seekId,
   playheadSec,
+  onPlaybackFrame,
   onPlayheadChange,
   isPlaying,
   onIsPlayingChange,
@@ -449,7 +453,9 @@ export function TimelineEditor({
   }, [selectedItem, v1Layouts, a1Clips, a2Clips, playheadSec]);
 
   // Stop Web Audio audition sources
+  const auditionRun = useRef(0);
   const stopAuditionAudio = useCallback(() => {
+    auditionRun.current++;
     auditionSourcesRef.current.forEach((s) => {
       try {
         s.stop();
@@ -464,6 +470,7 @@ export function TimelineEditor({
   const startAuditionAudioFrom = useCallback(
     async (fromSec: number) => {
       stopAuditionAudio();
+      const run = auditionRun.current;
       const allAudio = [...a1Clips, ...a2Clips];
       if (allAudio.length === 0) return;
 
@@ -501,6 +508,7 @@ export function TimelineEditor({
           }
         }
 
+        if (run !== auditionRun.current) return;
         const gainVal = Math.max(0, Math.min(2.5, (trackVol / 100) * (clip.volume / 100)));
         if (gainVal <= 0) continue;
 
@@ -595,19 +603,18 @@ export function TimelineEditor({
     }
     void startAuditionAudioFrom(playheadRef.current);
 
-    let lastTs = performance.now();
+    const origin = performance.now() - playheadRef.current * 1000;
     let rafId = 0;
 
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - lastTs) / 1000);
-      lastTs = now;
-      const next = playheadRef.current + dt;
+    // The audio clock advances even while a video frame stalls.
+    const tick = () => {
+      const next = (performance.now() - origin) / 1000;
       if (next >= totalDuration) {
-        onPlayheadChange(totalDuration);
+        onPlaybackFrame(totalDuration);
         onIsPlayingChange(false);
         return;
       }
-      onPlayheadChange(next);
+      onPlaybackFrame(next);
       rafId = requestAnimationFrame(tick);
     };
 
@@ -619,7 +626,8 @@ export function TimelineEditor({
   }, [
     isPlaying,
     totalDuration,
-    onPlayheadChange,
+    seekId,
+    onPlaybackFrame,
     onIsPlayingChange,
     startAuditionAudioFrom,
     stopAuditionAudio,

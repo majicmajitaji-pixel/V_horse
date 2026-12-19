@@ -33,6 +33,7 @@ interface ProgramMonitorProps {
   a1Clips: AudioTrackClip[];
   a2Clips: AudioTrackClip[];
   mixer: TrackMixerState;
+  seekId: number;
   playheadSec: number;
   totalDuration: number;
   isPlaying: boolean;
@@ -146,6 +147,7 @@ export function ProgramMonitor({
   a1Clips,
   a2Clips,
   mixer,
+  seekId,
   playheadSec,
   totalDuration,
   isPlaying,
@@ -153,7 +155,7 @@ export function ProgramMonitor({
   onRestart,
   isHiddenInSingleMode = false,
 }: ProgramMonitorProps) {
-  const audio = useV1Audio(clips, isPlaying, playheadSec,
+  const audio = useV1Audio(clips, isPlaying, playheadSec, seekId,
     mixer.v1Muted || !mixer.v1Visible ? 0 : Math.min(1, mixer.v1Volume / 100));
   const [showSafeFrame, setShowSafeFrame] = useState(false);
 

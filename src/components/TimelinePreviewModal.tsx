@@ -47,7 +47,8 @@ export function TimelinePreviewModal({
   const [isPlaying, setIsPlaying] = useState(true);
   const [isFinished, setIsFinished] = useState(false);
 
-  const audio = useV1Audio(clips, isPlaying && !isFinished, currentSec,
+  const [seekId, markSeek] = useState(0);
+  const audio = useV1Audio(clips, isPlaying && !isFinished, currentSec, seekId,
     mode === 'single' ? 1 : mixer.v1Muted ? 0 : Math.min(1, mixer.v1Volume / 100));
   const currentSecRef = useRef(0);
   const isPlayingRef = useRef(true);
@@ -363,13 +364,11 @@ export function TimelinePreviewModal({
     scheduleAudioFrom(currentSecRef.current);
     syncVideosToTime(currentSecRef.current, true, true);
 
-    let lastWall = performance.now();
+    const origin = performance.now() - currentSecRef.current * 1000;
     let rafId = 0;
 
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - lastWall) / 1000);
-      lastWall = now;
-      const next = currentSecRef.current + dt;
+    const tick = () => {
+      const next = (performance.now() - origin) / 1000;
 
       if (next >= totalDuration) {
         currentSecRef.current = totalDuration;
@@ -392,7 +391,7 @@ export function TimelinePreviewModal({
       cancelAnimationFrame(rafId);
       stopScheduledAudio();
     };
-  }, [isPlaying, isFinished, totalDuration, scheduleAudioFrom, stopScheduledAudio, syncVideosToTime]);
+  }, [seekId, isPlaying, isFinished, totalDuration, scheduleAudioFrom, stopScheduledAudio, syncVideosToTime]);
 
   // Close on Escape
   useEffect(() => {
@@ -409,13 +408,14 @@ export function TimelinePreviewModal({
   const seekTo = useCallback(
     (targetSec: number, autoPlay = true) => {
       const clamped = Math.max(0, Math.min(totalDuration, targetSec));
+      markSeek(id => id + 1);
       currentSecRef.current = clamped;
       setCurrentSec(clamped);
       setIsFinished(false);
       syncVideosToTime(clamped, autoPlay, true);
       if (autoPlay) {
         setIsPlaying(true);
-        scheduleAudioFrom(clamped);
+
       } else {
         setIsPlaying(false);
         stopScheduledAudio();

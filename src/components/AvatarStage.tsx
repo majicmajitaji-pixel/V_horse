@@ -87,6 +87,7 @@ interface AvatarStageProps {
   a1Clips: AudioTrackClip[];
   a2Clips: AudioTrackClip[];
   trackMixer: TrackMixerState;
+  seekId: number;
   playheadSec: number;
   timelineTotalDuration: number;
   isTimelinePlaying: boolean;
@@ -141,6 +142,7 @@ export function AvatarStage({
   a1Clips,
   a2Clips,
   trackMixer,
+  seekId,
   playheadSec,
   timelineTotalDuration,
   isTimelinePlaying,
@@ -907,6 +909,7 @@ export function AvatarStage({
               a1Clips={a1Clips}
               a2Clips={a2Clips}
               mixer={trackMixer}
+              seekId={seekId}
               playheadSec={playheadSec}
               totalDuration={timelineTotalDuration}
               isPlaying={isTimelinePlaying}

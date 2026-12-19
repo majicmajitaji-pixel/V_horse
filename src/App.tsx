@@ -383,7 +383,13 @@ export default function App() {
     [audioClips],
   );
 
-  const [playheadSec, setPlayheadSec] = useState<number>(0);
+  const [playheadSec, setPlaybackFrame] = useState<number>(0);
+  // Explicit seeks restart scheduled audio. Rendering a frame never does.
+  const [seekId, markSeek] = useState(0);
+  const setPlayheadSec = useCallback((seconds: number) => {
+    setPlaybackFrame(seconds);
+    markSeek(id => id + 1);
+  }, []);
   const playheadSecRef = useRef<number>(playheadSec);
   playheadSecRef.current = playheadSec;
   const [isTimelinePlaying, setIsTimelinePlaying] = useState<boolean>(false);
@@ -1993,6 +1999,7 @@ export default function App() {
           a2Clips={a2Clips}
           trackMixer={trackMixer}
           playheadSec={playheadSec}
+          seekId={seekId}
           timelineTotalDuration={timelineTotalDuration}
           isTimelinePlaying={isTimelinePlaying}
           onToggleTimelinePlay={handleToggleTimelinePlay}
@@ -2126,6 +2133,8 @@ export default function App() {
           a1Clips={a1Clips}
           a2Clips={a2Clips}
           playheadSec={playheadSec}
+          seekId={seekId}
+          onPlaybackFrame={setPlaybackFrame}
           onPlayheadChange={setPlayheadSec}
           isPlaying={isTimelinePlaying}
           onIsPlayingChange={setIsTimelinePlaying}
