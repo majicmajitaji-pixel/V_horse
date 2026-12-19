@@ -1488,6 +1488,18 @@ export function ControlPanel({
         </div>
 
         <div className="telop-inputs">
+          <div className="input-row" role="group" aria-label="予想ボードの表示位置">
+            <span className="input-tag tag-race">位置</span>
+            {(['top', 'center', 'bottom'] as const).map(position => (
+              <button type="button" key={position} data-board={position}
+                className="nle-mini-btn" style={{flex: 1, height: 32,
+                  background: (prediction.position ?? 'top') === position ? '#146341' : undefined}}
+                aria-pressed={(prediction.position ?? 'top') === position}
+                onClick={() => onPredictionChange({ ...prediction, position })}>
+                {{top: '上', center: '中央', bottom: '下'}[position]}
+              </button>
+            ))}
+          </div>
           <div className="input-row">
             <label htmlFor="input-race-name" className="input-tag tag-race">
               レース

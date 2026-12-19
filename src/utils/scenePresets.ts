@@ -174,6 +174,7 @@ export function loadInitialScenePresets(): ScenePreset[] {
             expressionMode: (item as ScenePreset).snapshot.expressionMode ?? 'normal',
             backgroundMode: (item as ScenePreset).snapshot.backgroundMode ?? 'turf',
             predictionVisible: (item as ScenePreset).snapshot.predictionVisible,
+            predictionPosition: (item as ScenePreset).snapshot.predictionPosition,
             predictionFontScale: (item as ScenePreset).snapshot.predictionFontScale,
             flipVisible: (item as ScenePreset).snapshot.flipVisible,
             activeFlipIndex: Math.max(0, Math.floor((item as ScenePreset).snapshot.activeFlipIndex ?? 0)),

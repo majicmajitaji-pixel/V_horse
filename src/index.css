@@ -6999,3 +6999,12 @@ input[type='range']::-webkit-slider-thumb {
 
 
 
+
+#keiba-prediction-telop[data-position="center"] {
+  top: 50%;
+  translate: 0 -50%;
+}
+#keiba-prediction-telop[data-position="bottom"] {
+  top: auto;
+  bottom: max(10px, 2.7%, env(safe-area-inset-bottom, 0px));
+}

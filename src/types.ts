@@ -112,6 +112,7 @@ export const CAMERA_PRESETS: Record<
 };
 
 export interface PredictionData {
+  position?: 'top' | 'center' | 'bottom';
   visible: boolean;
   raceName: string;
   honmei: string; // ◎ 本命
@@ -329,6 +330,7 @@ export interface ScenePresetSnapshot {
   expressionMode: ExpressionMode;
   backgroundMode: BackgroundMode;
   predictionVisible: boolean;
+  predictionPosition?: PredictionData['position'];
   predictionFontScale?: number;
   flipVisible: boolean;
   activeFlipIndex: number;

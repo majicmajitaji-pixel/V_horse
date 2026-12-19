@@ -495,7 +495,10 @@ export default function App() {
     };
   }, [mergedVideoUrl]);
 
-  const handleClipRecorded = useCallback((payload: RecordedClipPayload) => {
+  type Destination = { id: string; after: boolean };
+  const recordingTarget = useRef<Destination | null>(null);
+  const insertV1 = useCallback((payload: RecordedClipPayload, target: Destination | null,
+    name?: string, original?: TimelineClip) => {
     const prev = clipsRef.current;
     const nextOrder = prev.length;
     const newClip: TimelineClip = {
@@ -511,13 +514,39 @@ export default function App() {
       thumbnailUrl: payload.thumbnailUrl,
       blob: payload.blob,
     };
-    const next = [...prev, newClip];
+    if (name) newClip.title = name;
+    const anchor = target ? prev.findIndex(c => c.id === target.id) : -1;
+    const index = anchor < 0 ? prev.length : anchor + Number(target?.after);
+    const copy = original ? { ...original, id: newClip.id, title: newClip.title, createdAt: newClip.createdAt } : newClip;
+    const list = [...prev];
+    list.splice(index, 0, copy);
+    const next = list.map((clip, order) => clip.order === order ? clip : { ...clip, order });
+    if (target) {
+      setIsTimelinePlaying(false);
+      setPlayheadSec(prev.slice(0, index).reduce((t, c) => t + Math.max(0.2, c.trimEnd - c.trimStart), 0));
+      if (anchor < 0) setExportError('挿入先が削除されたため末尾に追加しました。');
+    }
     clipsRef.current = next;
     setClips(next);
     setSelectedItem({ track: 'v1', id: newClip.id });
     setIsTimelineCollapsed(false);
-    void saveClipToDb(newClip).catch(() => {});
+    void (target ? saveAllClipsToDb(next) : saveClipToDb(newClip)).catch(() =>
+      setExportError('V1の変更を保存できません。再読み込み前に空き容量を確認してください。'));
   }, []);
+
+  const handleClipRecorded = useCallback((payload: RecordedClipPayload) => {
+    insertV1(payload, recordingTarget.current);
+    recordingTarget.current = null;
+  }, [insertV1]);
+
+  const importVideo = useCallback(async (file: File, target: Destination) => {
+    const info = await inspectOverlayFile(file);
+    if (info.mediaType !== 'video' || !info.thumbnailUrl) throw new Error('再生可能な動画を選択してください。');
+    insertV1({ ...info, blob: file, ext: file.name.split('.').pop() || 'mp4' },
+      target, file.name.replace(/\.[^.]+$/, '').slice(0, 48) || '動画');
+  }, [insertV1]);
+
+
 
   // Persist magical title telops to localStorage
   useEffect(() => {
@@ -1484,6 +1513,7 @@ export default function App() {
       vrmFace: avatarEngine === 'vrm-3d' ? vrmFace : null,
       backgroundMode,
       predictionVisible: prediction.visible,
+      predictionPosition: prediction.position ?? 'top',
       predictionFontScale: prediction.fontScale ?? 100,
       flipVisible,
       activeFlipIndex,
@@ -1510,6 +1540,7 @@ export default function App() {
     expressionMode,
     backgroundMode,
     prediction.visible,
+    prediction.position,
     prediction.fontScale,
     flipVisible,
     activeFlipIndex,
@@ -1544,6 +1575,7 @@ export default function App() {
       setPrediction((prev) => ({
         ...prev,
         visible: snap.predictionVisible,
+        position: snap.predictionPosition ?? prev.position,
         ...(typeof snap.predictionFontScale === 'number'
           ? { fontScale: Math.max(75, Math.min(140, Math.round(snap.predictionFontScale))) }
           : {}),
@@ -1787,7 +1819,8 @@ export default function App() {
     setIsTimelinePlaying(true);
   }, [timelineTotalDuration]);
 
-  const handleStartSourceRecording = useCallback(() => {
+  const handleStartSourceRecording = useCallback((target?: Destination) => {
+    recordingTarget.current = target ?? null;
     setIsTimelinePlaying(false);
     setActiveMonitor('source');
     startVideoRecording();
@@ -2033,7 +2066,7 @@ export default function App() {
             recorderError={recorderError}
             lastRecordedUrl={lastRecordedUrl}
             lastRecordedExt={lastRecordedExt}
-            onStartVideoRecording={handleStartSourceRecording}
+            onStartVideoRecording={() => handleStartSourceRecording()}
             onStopVideoRecording={stopVideoRecording}
             clipCount={totalTimelineItemCount}
             onOpenTimeline={handleOpenTimeline}
@@ -2087,7 +2120,10 @@ export default function App() {
           isVideoRecordSupported={isVideoRecordSupported}
           isRecordingVideo={isRecordingVideo}
           recordedElapsedSec={recordedElapsedSec}
-          onStartClipRecording={handleStartSourceRecording}
+          onStartClipRecording={() => handleStartSourceRecording()}
+          onInsertRecording={handleStartSourceRecording}
+          onImportVideo={importVideo}
+          onInsertCopy={(clip, target) => insertV1(clip, target, clip.title + '（コピー）', clip)}
           onStopClipRecording={stopVideoRecording}
           isExporting={isExporting}
           exportProgress={exportProgress}

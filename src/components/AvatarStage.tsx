@@ -578,11 +578,12 @@ export function AvatarStage({
           {/* Subtle turf depth vignette (no bottom white line/bar) */}
           {backgroundMode === 'turf' && <div className="turf-vignette" aria-hidden="true" />}
 
-          {/* Top Horse Racing Prediction Telop */}
+          {/* Horse Racing Prediction Telop */}
           {showTelop && (
             <div
               id="keiba-prediction-telop"
               className={`keiba-telop ${aspectRatio === '16:9' ? 'is-landscape' : ''}`}
+              data-position={prediction.position ?? "top"}
               data-font-scale={prediction.fontScale ?? 100}
               style={
                 {

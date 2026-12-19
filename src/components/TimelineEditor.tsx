@@ -50,7 +50,12 @@ import {
 } from '../types';
 import { applyAudioFadeEnvelope } from '../utils/timelineEffects';
 
+type InsertTarget = { id: string; after: boolean };
+
 interface TimelineEditorProps {
+  onInsertRecording: (target: InsertTarget) => void;
+  onImportVideo: (file: File, target: InsertTarget) => Promise<void>;
+  onInsertCopy: (clip: TimelineClip, target: InsertTarget) => void;
   // Track clips
   clips: TimelineClip[];
   overlayClips: OverlayClip[];
@@ -253,7 +258,7 @@ export function TimelineEditor({
   isVideoRecordSupported,
   isRecordingVideo,
   recordedElapsedSec,
-  onStartClipRecording,
+  onStartClipRecording, onInsertRecording, onImportVideo, onInsertCopy,
   onStopClipRecording,
   isExporting,
   exportProgress,
@@ -268,6 +273,10 @@ export function TimelineEditor({
   isMobileVisible,
   shortcutsEnabled,
 }: TimelineEditorProps) {
+  const insertDialog = useRef<HTMLDialogElement>(null);
+  const [after, setAfter] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [insertError, setInsertError] = useState('');
   const dockSectionRef = useRef<HTMLElement | null>(null);
   const v2InputRef = useRef<HTMLInputElement | null>(null);
   const a1InputRef = useRef<HTMLInputElement | null>(null);
@@ -1010,6 +1019,54 @@ export function TimelineEditor({
         </div>
       )}
 
+      <dialog className="export-dialog" ref={insertDialog} id="insert-dialog"
+        onKeyDown={e => e.stopPropagation()} onCancel={e => { if (busy) e.preventDefault(); }}
+        aria-label="V1に素材を挿入">
+        {selectedV1Layout && <>
+          <h2>V1に素材を挿入</h2>
+          <p>#{selectedV1Layout.index + 1}　{selectedV1Layout.clip.title}</p>
+          <fieldset disabled={busy}>
+            <legend>挿入位置</legend>
+            <button type="button" aria-pressed={!after} onClick={() => setAfter(false)}>このカットの前</button>
+            <button type="button" aria-pressed={after} onClick={() => setAfter(true)}>このカットの後</button>
+          </fieldset>
+          <p>後続のV1映像だけが移動します。V2・音声・BGMの開始位置は変わりません。</p>
+          <fieldset disabled={busy} style={{flexDirection:'column'}}>
+            <legend>挿入する素材</legend>
+            <input type="file" hidden accept="video/*" id="insert-file" onChange={async e => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              setBusy(true);
+              setInsertError('');
+              try {
+                await onImportVideo(file, {id: selectedV1Layout.clip.id, after});
+                insertDialog.current?.close();
+              } catch (err) {
+                setInsertError(err instanceof Error ? err.message : '動画を読み込めませんでした。');
+              } finally { setBusy(false); }
+            }} />
+            <button type="button" onClick={() => document.getElementById('insert-file')?.click()}>
+              {busy ? '読み込み中…' : '動画ファイルを選ぶ'}
+            </button>
+            <button type="button" id="insert-rec" onClick={() => {
+              insertDialog.current?.close();
+              onInsertRecording({id: selectedV1Layout.clip.id, after});
+            }}>新しく録画して挿入</button>
+            <select aria-label="既存カットをコピーして挿入" value="" style={{padding:10}} onChange={e => {
+              const clip = clips.find(c => c.id === e.target.value);
+              if (!clip) return;
+              insertDialog.current?.close();
+              onInsertCopy(clip, {id: selectedV1Layout.clip.id, after});
+            }}>
+              <option value="" disabled>既存カットをコピーして挿入…</option>
+              {clips.map((clip,i) => <option key={clip.id} value={clip.id}>#{i+1} {clip.title}</option>)}
+            </select>
+          </fieldset>
+          {insertError && <p role="alert">{insertError}</p>}
+          <footer><button type="button" disabled={busy} onClick={() => insertDialog.current?.close()}>キャンセル</button></footer>
+        </>}
+      </dialog>
       {/* Hidden file inputs anchored cleanly inside .nle-dock */}
       <input
         ref={v2InputRef}
@@ -1881,6 +1938,14 @@ export function TimelineEditor({
               <>
                 <div className="nle-insp-left">
                   <span className="nle-insp-badge badge-v1">V1 #{selectedV1Layout.index + 1}</span>
+                  <button type="button" className="nle-mini-btn" id="btn-insert-v1"
+                    style={{whiteSpace:'nowrap',background:'#145b40',color:'white'}}
+                    disabled={isRecordingVideo || isExporting}
+                    onClick={() => {
+                      setAfter(true);
+                      setInsertError('');
+                      insertDialog.current?.showModal();
+                    }}>＋ 挿入</button>
                   <input
                     id="input-selected-clip-title"
                     type="text"

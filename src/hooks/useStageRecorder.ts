@@ -528,7 +528,7 @@ export function useStageRecorder(
           const padX = isLandscape ? 28 : 22;
           const boxW = isLandscape ? Math.round(520 * Math.max(1, predScale * 0.92)) : W - padX * 2;
           const boxX = padX;
-          const boxY = isLandscape ? 24 : 34;
+          const marginY = isLandscape ? 24 : 34;
 
           const rows: { mark: string; label: string; name: string; color: string }[] = [];
           if (cur.prediction.honmei.trim()) {
@@ -559,6 +559,8 @@ export function useStageRecorder(
           const headerH = Math.round(52 * Math.max(0.88, predScale));
           const rowH = Math.round(54 * Math.max(0.86, predScale));
           const boxH = headerH + rows.length * rowH + 22;
+          const boxY = cur.prediction.position === 'center' ? Math.round((H - boxH) / 2)
+            : cur.prediction.position === 'bottom' ? H - boxH - marginY : marginY;
 
           ctx.save();
           drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 20);
