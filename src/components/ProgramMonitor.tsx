@@ -1,3 +1,4 @@
+import { useV1Audio } from '../hooks/useV1Audio';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
@@ -152,6 +153,8 @@ export function ProgramMonitor({
   onRestart,
   isHiddenInSingleMode = false,
 }: ProgramMonitorProps) {
+  const audio = useV1Audio(clips, isPlaying, playheadSec,
+    mixer.v1Muted || !mixer.v1Visible ? 0 : Math.min(1, mixer.v1Volume / 100));
   const [showSafeFrame, setShowSafeFrame] = useState(false);
 
   const v1PrimaryRef = useRef<HTMLVideoElement | null>(null);
@@ -206,8 +209,10 @@ export function ProgramMonitor({
       evaluatedV1.secondary !== null &&
       playheadSec >= evaluatedV1.secondary.span.timelineStart;
 
-    const primaryAllowAudio = !mixer.v1Muted && !secondaryOwnsAudio;
-    const secondaryAllowAudio = !mixer.v1Muted && secondaryOwnsAudio;
+    const primaryAllowAudio = !mixer.v1Muted && !secondaryOwnsAudio &&
+      !audio?.has(evaluatedV1.primary?.span.clip.id ?? '');
+    const secondaryAllowAudio = !mixer.v1Muted && secondaryOwnsAudio &&
+      !audio?.has(evaluatedV1.secondary?.span.clip.id ?? '');
 
     syncVideoElementSlot(
       v1PrimaryRef.current,
@@ -235,6 +240,7 @@ export function ProgramMonitor({
       clips.length === 0,
     );
   }, [
+    audio,
     evaluatedV1.primary,
     evaluatedV1.secondary,
     clips.length,

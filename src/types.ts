@@ -171,6 +171,7 @@ export const TRANSITION_OPTIONS: Array<{
 ];
 
 export interface TimelineClip {
+  still?: { blob: Blob; duration: number };
   id: string;
   order: number;
   title: string;

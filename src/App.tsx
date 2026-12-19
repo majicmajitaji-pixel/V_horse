@@ -1,3 +1,5 @@
+import { destination, transfer, type Transfer } from './utils/trackTransfer';
+import { saveTransfer } from './utils/clipStorage';
 import { mouthPercent, type RaceAct } from './vrm/raceActs';
 import { directions } from './vrm/pointing';
 import { faceKeys, type Face } from './vrm/faces';
@@ -874,6 +876,42 @@ export default function App() {
     setSelectedItem({ track: 'v1', id: partB.id });
     void saveAllClipsToDb(reindexed).catch(() => {});
   }, []);
+
+  const [move, setMove] = useState<Transfer | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState('');
+  const moveDialog = useRef<HTMLDialogElement>(null);
+  const target = move && destination(clips, overlayClips, move);
+  const isStill = target && 'mediaType' in target.clip && target.clip.mediaType === 'image';
+  const requestMove = (request: Transfer) => {
+    if (moving || isExporting || isRecordingVideo) return;
+    setIsTimelinePlaying(false);
+    setMoveError('');
+    setMove(request);
+    moveDialog.current?.showModal();
+  };
+  const confirmMove = async () => {
+    if (!move || moving) return;
+    setMoving(true);
+    setMoveError('');
+    try {
+      const { main, layers, time } = await transfer(clips, overlayClips, move);
+      if (clipsRef.current !== clips || overlayClipsRef.current !== overlayClips)
+        throw new Error('素材が変更されました。選び直してください。');
+      await saveTransfer(main, layers.find(c => c.id === move.id), move.id);
+      clipsRef.current = main;
+      overlayClipsRef.current = layers;
+      setClips(main);
+      setOverlayClips(layers);
+      setSelectedItem({track: move.from === 'v1' ? 'v2' : 'v1', id: move.id});
+      setPlayheadSec(time);
+      setActiveMonitor('program');
+      moveDialog.current?.close();
+      setMove(null);
+    } catch (err) {
+      setMoveError('元の素材は維持しました。' + (err instanceof Error ? err.message : '移動できませんでした。'));
+    } finally { setMoving(false); }
+  };
 
   const handleMoveClip = useCallback((fromIndex: number, toIndex: number) => {
     const prev = clipsRef.current;
@@ -2099,6 +2137,7 @@ export default function App() {
           onUpdateClipTrim={handleUpdateClipTrim}
           onUpdateClipMeta={handleUpdateClipMeta}
           onSplitClip={handleSplitClip}
+          onTransfer={requestMove}
           onMoveClip={handleMoveClip}
           onDuplicateClip={handleDuplicateClip}
           onDeleteClip={handleDeleteClip}
@@ -2143,6 +2182,27 @@ export default function App() {
         />
       )}
 
+      <dialog ref={moveDialog} id="move-track" className="export-dialog" aria-label="トラック間の移動"
+        onCancel={e => { if (moving) e.preventDefault(); else setMove(null); }}
+        onKeyDown={e => e.stopPropagation()}>
+        {move && target && <>
+          <h2>{move.from === 'v1' ? 'V2に移動' : 'V1に移動'}</h2>
+          <p>{target.clip.title}</p>
+          <output><b>{move.from === 'v1' ? 'V2に重ねる' : target.index === clips.length ? 'V1の末尾' :
+            'V1のカット #' + (target.index + 1) + ' の前'}　{target.time.toFixed(2)} 秒</b></output>
+          <p>{move.from === 'v1'
+            ? 'V1の空きは詰まります。V2では動画の音声は再生・書き出しされません。'
+            : '最も近いカットの境界に挿入し、後続のV1映像を後ろへずらします。'}</p>
+          {isStill && <p>画像は表示時間分の動画に変換します。透明部分は黒くなります。V2に戻すと元画像を復元します。</p>}
+          <p>A1・A2と他のV2素材の開始位置は変わりません。</p>
+          {moveError && <p role="alert">{moveError}</p>}
+          <footer>
+            <button disabled={moving} onClick={() => { moveDialog.current?.close(); setMove(null); }}>キャンセル</button>
+            <button id="confirm-transfer" style={{background:'#146341'}} disabled={moving}
+              onClick={confirmMove}>{moving ? (isStill ? '動画に変換中…' : '保存中…') : '移動する'}</button>
+          </footer>
+        </>}
+      </dialog>
       {confirmExport && (
         <ExportDialog clips={clips} overlays={overlayClips} fallback={aspectRatio}
           duration={timelineTotalDuration} onCancel={() => setConfirmExport(false)}

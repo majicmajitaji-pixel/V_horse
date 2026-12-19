@@ -271,3 +271,25 @@ export async function clearEntireTimelineDb(): Promise<void> {
     };
   });
 }
+
+// Update both tracks in a single transaction. A failed write leaves the source intact.
+export async function saveTransfer(main: TimelineClip[], overlay: OverlayClip | undefined, id: string) {
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE_CLIPS, STORE_OVERLAYS], 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('移動を保存できませんでした。'));
+      try {
+        const v1 = tx.objectStore(STORE_CLIPS);
+        const v2 = tx.objectStore(STORE_OVERLAYS);
+        if (overlay) { v2.add(overlay); v1.delete(id); }
+        else v2.delete(id);
+        for (const clip of main) {
+          if (clip.id === id) v1.add(clip);
+          else v1.put(clip);
+        }
+      } catch (err) { tx.abort(); reject(err); }
+    });
+  } finally { db.close(); }
+}

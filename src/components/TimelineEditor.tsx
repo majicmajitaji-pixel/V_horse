@@ -1,3 +1,4 @@
+import type { Transfer } from '../utils/trackTransfer';
 import {
   useCallback,
   useEffect,
@@ -53,6 +54,7 @@ import { applyAudioFadeEnvelope } from '../utils/timelineEffects';
 type InsertTarget = { id: string; after: boolean };
 
 interface TimelineEditorProps {
+  onTransfer: (move: Transfer) => void;
   onInsertRecording: (target: InsertTarget) => void;
   onImportVideo: (file: File, target: InsertTarget) => Promise<void>;
   onInsertCopy: (clip: TimelineClip, target: InsertTarget) => void;
@@ -240,7 +242,7 @@ export function TimelineEditor({
   onUpdateClipTrim,
   onUpdateClipMeta,
   onSplitClip,
-  onMoveClip,
+  onTransfer, onMoveClip,
   onDuplicateClip,
   onDeleteClip,
   onPreviewSingle,
@@ -327,6 +329,7 @@ export function TimelineEditor({
     duration: number;
   } | null>(null);
 
+  const [overlayDrag, setOverlayDrag] = useState<{id: string; time: number} | null>(null);
   const posDragRef = useRef<PositionedDragState | null>(null);
 
   // Sequential V1 layout
@@ -822,9 +825,10 @@ export function TimelineEditor({
     const deltaSec = (ev.clientX - drag.startX) / pxPerSec;
 
     if (drag.mode === 'move') {
+      if (drag.kind === 'v2' && document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.nle-lane-v1')) return;
       const nextStart = Number(Math.max(0, drag.origStartTime + deltaSec).toFixed(1));
       if (drag.kind === 'v2') {
-        onUpdateOverlayClip(drag.clipId, { startTime: nextStart });
+        setOverlayDrag({ id: drag.clipId, time: nextStart });
       } else {
         onUpdateAudioClip(drag.clipId, { startTime: nextStart });
       }
@@ -875,6 +879,20 @@ export function TimelineEditor({
   const handlePosDragUp = (ev: ReactPointerEvent<HTMLDivElement>) => {
     if (!posDragRef.current) return;
     ev.stopPropagation();
+    const drag = posDragRef.current;
+    if (drag.kind === 'v2' && drag.mode === 'move') {
+      setOverlayDrag(null);
+      if (ev.type === 'pointerup') {
+        const lane = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.nle-lane-v1');
+        if (lane && !isRecordingVideo && !isExporting) {
+          const at = Math.max(0, (ev.clientX - lane.getBoundingClientRect().left) / pxPerSec);
+          onTransfer({ from: 'v2', id: drag.clipId, at });
+        } else if (Math.abs(ev.clientX - drag.startX) > 1) {
+          const time = drag.origStartTime + (ev.clientX - drag.startX) / pxPerSec;
+          onUpdateOverlayClip(drag.clipId, { startTime: Number(Math.max(0, time).toFixed(1)) });
+        }
+      }
+    }
     posDragRef.current = null;
     if (ev.currentTarget.hasPointerCapture(ev.pointerId)) {
       ev.currentTarget.releasePointerCapture(ev.pointerId);
@@ -1493,6 +1511,15 @@ export function TimelineEditor({
                   }`}
                   role="list"
                   aria-label="V2 オーバーレイ映像・画像トラック"
+                  onDragOver={e => { if (dragIndex !== null && !isRecordingVideo && !isExporting) e.preventDefault(); }}
+                  onDrop={e => {
+                    if (dragIndex === null || !clips[dragIndex]) return;
+                    e.preventDefault();
+                    const at = Math.max(0, (e.clientX - e.currentTarget.getBoundingClientRect().left) / pxPerSec);
+                    onTransfer({from:'v1', id: clips[dragIndex].id, at: Number(at.toFixed(1))});
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
                 >
                   {overlayClips.length === 0 ? (
                     <button
@@ -1507,7 +1534,7 @@ export function TimelineEditor({
                   ) : (
                     overlayClips.map((ov) => {
                       const span = Math.max(0.2, ov.trimEnd - ov.trimStart);
-                      const leftPx = Math.round(ov.startTime * pxPerSec);
+                      const leftPx = Math.round((overlayDrag?.id === ov.id ? overlayDrag.time : ov.startTime) * pxPerSec);
                       const widthPx = Math.max(52, Math.round(span * pxPerSec));
                       const isSelected = selectedItem?.track === 'v2' && selectedItem.id === ov.id;
 
@@ -1938,6 +1965,9 @@ export function TimelineEditor({
               <>
                 <div className="nle-insp-left">
                   <span className="nle-insp-badge badge-v1">V1 #{selectedV1Layout.index + 1}</span>
+                  <button type="button" className="nle-mini-btn" id="move-v1" disabled={isRecordingVideo || isExporting}
+                    style={{whiteSpace:'nowrap',background:'#6945ac',color:'white'}}
+                    onClick={() => onTransfer({from:'v1', id: selectedV1Layout.clip.id})}>V2へ移動</button>
                   <button type="button" className="nle-mini-btn" id="btn-insert-v1"
                     style={{whiteSpace:'nowrap',background:'#145b40',color:'white'}}
                     disabled={isRecordingVideo || isExporting}
@@ -2084,6 +2114,9 @@ export function TimelineEditor({
               <>
                 <div className="nle-insp-left">
                   <span className="nle-insp-badge badge-v2">V2</span>
+                  <button type="button" className="nle-mini-btn" id="move-v2" disabled={isRecordingVideo || isExporting}
+                    style={{whiteSpace:'nowrap',background:'#2255ac',color:'white'}}
+                    onClick={() => onTransfer({from:'v2', id: selectedV2Clip.id})}>V1へ移動</button>
                   <input
                     id="input-selected-v2-title"
                     type="text"

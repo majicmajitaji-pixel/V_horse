@@ -1,3 +1,4 @@
+import { useV1Audio } from '../hooks/useV1Audio';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { AudioLines, Film, Layers, Music, Pause, Play, RotateCcw, X } from 'lucide-react';
 import type {
@@ -46,6 +47,8 @@ export function TimelinePreviewModal({
   const [isPlaying, setIsPlaying] = useState(true);
   const [isFinished, setIsFinished] = useState(false);
 
+  const audio = useV1Audio(clips, isPlaying && !isFinished, currentSec,
+    mode === 'single' ? 1 : mixer.v1Muted ? 0 : Math.min(1, mixer.v1Volume / 100));
   const currentSecRef = useRef(0);
   const isPlayingRef = useRef(true);
   isPlayingRef.current = isPlaying;
@@ -267,7 +270,7 @@ export function TimelinePreviewModal({
           if (!v1El.paused) v1El.pause();
         } else {
           const targetVideoTime = span.start + (sec - span.timelineStart);
-          v1El.muted = mode === 'all' ? mixer.v1Muted : false;
+          v1El.muted = Boolean(audio?.has(span.clip.id)) || (mode === 'all' && mixer.v1Muted);
           v1El.volume =
             mode === 'all'
               ? Math.max(0, Math.min(1, mixer.v1Volume / 100))
@@ -339,7 +342,7 @@ export function TimelinePreviewModal({
         }
       });
     },
-    [v1Spans, v1Urls, mode, mixer.v1Muted, mixer.v1Volume, mixer.v2Visible, activeOverlays],
+    [audio, v1Spans, v1Urls, mode, mixer.v1Muted, mixer.v1Volume, mixer.v2Visible, activeOverlays],
   );
 
   // Reschedule audio once decoded buffers finish loading

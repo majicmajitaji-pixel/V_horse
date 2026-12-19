@@ -1,3 +1,4 @@
+import { prepareV1Audio, scheduleV1Audio } from './v1Audio';
 import type {
   AspectRatio,
   AudioTrackClip,
@@ -284,6 +285,8 @@ export async function exportMergedTimelineVideo({
   if (audioCtx.state === 'suspended') {
     await audioCtx.resume().catch(() => {});
   }
+  const scheduled = mixer.v1Visible && !mixer.v1Muted
+    ? await prepareV1Audio(audioCtx, v1Spans, signal) : new Map<string, AudioBuffer>();
   const mixDest = audioCtx.createMediaStreamDestination();
 
   // Keep an ultra-quiet oscillator connected so MediaRecorder audio track stays continuous
@@ -307,7 +310,7 @@ export async function exportMergedTimelineVideo({
       if (signal?.aborted) throw new Error('書き出しをキャンセルしました。');
       const url = URL.createObjectURL(span.clip.blob);
       try {
-        const video = await loadVideoElement(url, false, span.trimStart);
+        const video = await loadVideoElement(url, scheduled.has(span.clip.id), span.trimStart);
         const gainNode = audioCtx.createGain();
         gainNode.gain.value = 0; // Unmuted only when this clip owns playback
         gainNode.connect(v1MasterGain);
@@ -423,7 +426,7 @@ export async function exportMergedTimelineVideo({
     const entry = preparedV1Map.get(clipId);
     if (!entry) return null;
 
-    entry.gainNode.gain.setTargetAtTime(audioGain, audioCtx.currentTime, 0.015);
+    entry.gainNode.gain.setTargetAtTime(scheduled.has(clipId) ? 0 : audioGain, audioCtx.currentTime, 0.015);
     const v = entry.video;
     const maxDur =
       Number.isFinite(v.duration) && v.duration > 0
@@ -672,6 +675,7 @@ export async function exportMergedTimelineVideo({
 
     // Schedule all A1 & A2 audio clips sample-accurately with per-clip fade-in & fade-out envelopes
     const t0 = audioCtx.currentTime;
+    activeAudioNodes.push(...scheduleV1Audio(audioCtx, v1MasterGain, v1Spans, scheduled, 0, t0));
     for (const pa of preparedAudios) {
       const src = audioCtx.createBufferSource();
       src.buffer = pa.buffer;
